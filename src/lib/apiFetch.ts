@@ -18,8 +18,46 @@ class ApiError extends Error {
   }
 }
 
-const API_BASE_URL =
-  import.meta.env.VITE_API_BASE_URL ?? "http://127.0.0.1:8000/api";
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+const DEFAULT_ERROR_MESSAGE = "Request failed.";
+
+const getDefaultApiBaseUrl = () =>
+  `${window.location.protocol}//${window.location.hostname}:8000/api`;
+
+const getErrorMessage = (data: unknown) => {
+  if (typeof data !== "object" || data === null || !("detail" in data)) {
+    return DEFAULT_ERROR_MESSAGE;
+  }
+
+  const detail = (data as { detail?: unknown }).detail;
+  return typeof detail === "string" ? detail : DEFAULT_ERROR_MESSAGE;
+};
+
+const getApiBaseUrl = () => {
+  const defaultBaseUrl = getDefaultApiBaseUrl();
+  const envBaseUrl = import.meta.env.VITE_API_BASE_URL;
+  if (!envBaseUrl) {
+    return defaultBaseUrl;
+  }
+
+  try {
+    const parsed = new URL(envBaseUrl);
+    const browserHost = window.location.hostname;
+    const envHost = parsed.hostname;
+
+    // In local dev, force API host to match the browser host so auth cookies persist across reloads.
+    if (LOCAL_HOSTS.has(browserHost) && LOCAL_HOSTS.has(envHost) && browserHost !== envHost) {
+      parsed.hostname = browserHost;
+      return parsed.toString().replace(/\/$/, "");
+    }
+
+    return envBaseUrl;
+  } catch {
+    return defaultBaseUrl;
+  }
+};
+
+const API_BASE_URL = getApiBaseUrl();
 
 const parseJsonSafely = async (response: Response) => {
   const contentType = response.headers.get("content-type") ?? "";
@@ -47,15 +85,7 @@ const request = async <T>(
 
   const data = await parseJsonSafely(response);
   if (!response.ok) {
-    const message =
-      typeof data === "object" &&
-      data !== null &&
-      "detail" in data &&
-      typeof (data as { detail?: unknown }).detail === "string"
-        ? ((data as { detail: string }).detail ?? "Request failed.")
-        : "Request failed.";
-
-    throw new ApiError(message, response.status, data);
+    throw new ApiError(getErrorMessage(data), response.status, data);
   }
 
   return data as T;

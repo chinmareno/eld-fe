@@ -1,6 +1,7 @@
-import { AppBar, Box, Button, Toolbar, Typography } from "@mui/material";
-import { useState } from "react";
+import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import { ApiError } from "./lib/apiFetch";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import { authService } from "./services/authService";
@@ -10,7 +11,35 @@ function App() {
   const navigate = useNavigate();
   const location = useLocation();
   const [user, setUser] = useState<User | null>(null);
+  const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadSession = async () => {
+      try {
+        const data = await authService.me();
+        if (isMounted) {
+          setUser(data.user);
+        }
+      } catch (error) {
+        if (!(error instanceof ApiError) || error.status !== 401) {
+          // Keep unauthenticated fallback behavior for non-401 failures.
+          console.error(error);
+        }
+      } finally {
+        if (isMounted) {
+          setIsAuthChecked(true);
+        }
+      }
+    };
+
+    void loadSession();
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   const handleLogout = async () => {
     setIsLoggingOut(true);
@@ -42,6 +71,18 @@ function App() {
       </AppBar>
       <Toolbar sx={{ minHeight: { xs: 56, md: 64 } }} />
 
+      {!isAuthChecked ? (
+        <Box
+          sx={{
+            minHeight: "calc(100vh - 64px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <CircularProgress />
+        </Box>
+      ) : (
       <Routes>
         <Route
           path="/login"
@@ -64,6 +105,7 @@ function App() {
           element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
         />
       </Routes>
+      )}
     </Box>
   );
 }

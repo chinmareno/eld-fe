@@ -10,16 +10,22 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import type { FormEventHandler } from "react";
 import { useNavigate } from "react-router-dom";
 import { ApiError } from "../lib/apiFetch";
 import { authService } from "../services/authService";
 import type { User } from "../types/auth";
 
+const FALLBACK_LOGIN_ERROR = "Login failed. Please try again.";
+const SERVER_UNREACHABLE_ERROR = "Unable to reach server. Please try again.";
+
 type LoginPageProps = {
   onLoginSuccess: (user: User) => void;
 };
+
+const getLoginErrorMessage = (error: unknown) =>
+  error instanceof ApiError ? error.message : SERVER_UNREACHABLE_ERROR;
 
 function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const navigate = useNavigate();
@@ -28,9 +34,7 @@ function LoginPage({ onLoginSuccess }: LoginPageProps) {
   const [errorMessage, setErrorMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const isFormValid = useMemo(() => {
-    return username.trim().length > 0 && password.length > 0;
-  }, [password.length, username]);
+  const isFormValid = username.trim().length > 0 && password.length > 0;
 
   const handleLogin: FormEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault();
@@ -44,7 +48,7 @@ function LoginPage({ onLoginSuccess }: LoginPageProps) {
     try {
       const data = await authService.login(username, password);
       if (!data.user) {
-        setErrorMessage(data.detail ?? "Login failed. Please try again.");
+        setErrorMessage(data.detail ?? FALLBACK_LOGIN_ERROR);
         return;
       }
 
@@ -52,11 +56,7 @@ function LoginPage({ onLoginSuccess }: LoginPageProps) {
       setPassword("");
       navigate("/dashboard", { replace: true });
     } catch (error) {
-      if (error instanceof ApiError) {
-        setErrorMessage(error.message);
-      } else {
-        setErrorMessage("Unable to reach server. Please try again.");
-      }
+      setErrorMessage(getLoginErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
