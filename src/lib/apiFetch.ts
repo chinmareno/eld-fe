@@ -4,6 +4,7 @@ type ApiFetchOptions = {
   method?: HttpMethod;
   body?: unknown;
   headers?: Record<string, string>;
+  signal?: AbortSignal;
 };
 
 class ApiError extends Error {
@@ -71,11 +72,12 @@ const request = async <T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> => {
-  const { method = "GET", body, headers = {} } = options;
+  const { method = "GET", body, headers = {}, signal } = options;
 
   const response = await fetch(`${API_BASE_URL}${path}`, {
     method,
     credentials: "include",
+    signal,
     headers: {
       ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
       ...headers,
@@ -93,8 +95,8 @@ const request = async <T>(
 
 const apiFetch = {
   request,
-  get: <T>(path: string, headers?: Record<string, string>) =>
-    request<T>(path, { method: "GET", headers }),
+  get: <T>(path: string, headers?: Record<string, string>, signal?: AbortSignal) =>
+    request<T>(path, { method: "GET", headers, signal }),
   post: <T>(path: string, body?: unknown, headers?: Record<string, string>) =>
     request<T>(path, { method: "POST", body, headers }),
 };

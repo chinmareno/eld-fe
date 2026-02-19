@@ -1,9 +1,16 @@
-﻿import { Card, CardContent, Container, Stack, Typography } from "@mui/material";
+import { Card, CardContent, Container, Stack, Typography } from "@mui/material";
 import type { FormEvent } from "react";
 import { useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
-import { decodePolyline } from "../lib/geo";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import ActiveTripPanel from "../components/trip/ActiveTripPanel";
+import EldLogsPanel from "../components/trip/EldLogsPanel";
+import StatusChangeModal from "../components/trip/StatusChangeModal";
+import type { StatusChangeFormState } from "../components/trip/StatusChangeModal";
+import TripSetupForm from "../components/trip/TripSetupForm";
+import type { TripSetupFormState } from "../components/trip/TripSetupForm";
+import TripSummaryModal from "../components/trip/TripSummaryModal";
 import { ApiError } from "../lib/apiFetch";
+import { decodePolyline } from "../lib/geo";
 import {
   calculateHoursInTimeZone,
   formatDateInTimeZone,
@@ -12,6 +19,8 @@ import {
   toIsoFromZonedInput,
 } from "../lib/timezone";
 import { tripService } from "../services/tripService";
+import type { User } from "../types/auth";
+import { getTripLocationLabel } from "../types/location";
 import type {
   EldLogDay,
   TripCreateRequest,
@@ -19,16 +28,7 @@ import type {
   TripStatus,
   TripSummary,
 } from "../types/trip";
-import type { User } from "../types/auth";
-import ActiveTripPanel from "../components/trip/ActiveTripPanel";
-import EldLogsPanel from "../components/trip/EldLogsPanel";
-import StatusChangeModal from "../components/trip/StatusChangeModal";
-import TripSetupForm from "../components/trip/TripSetupForm";
-import type { TripSetupFormState } from "../components/trip/TripSetupForm";
-import TripSummaryModal from "../components/trip/TripSummaryModal";
-import type { StatusChangeFormState } from "../components/trip/StatusChangeModal";
 import type { TripDraft } from "../types/tripDraft";
-import { getTripLocationLabel } from "../types/location";
 
 const SERVER_UNREACHABLE_ERROR = "Unable to reach server. Please try again.";
 
@@ -69,6 +69,9 @@ type DashboardPageProps = {
 function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProps) {
   const driverTimeZone = user.home_terminal_tz ?? "America/New_York";
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const activeView = searchParams.get("view") === "eld" ? "eld" : "trip";
+
   const [trip, setTrip] = useState<TripSummary | null>(null);
   const [route, setRoute] = useState<TripRouteResponse | null>(null);
   const [logs, setLogs] = useState<EldLogDay[]>([]);
@@ -262,42 +265,44 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
           </CardContent>
         </Card>
 
-        <TripSetupForm
-          value={{
-            cycleUsedHours: tripDraft.cycleUsedHours,
-            startStatus: tripDraft.startStatus,
-            startTime: tripDraft.startTime,
-          }}
-          statusOptions={STATUS_OPTIONS}
-          cycleUsedDisplay={cycleUsedDisplay}
-          errorMessage={errorMessage}
-          isSubmitting={isSubmitting}
-          onChange={handleTripFormChange}
-          onSubmit={handleCreateTrip}
-          currentLocationName={tripDraft.currentLocation?.addressName ?? "Not set"}
-          pickupLocationName={tripDraft.pickupLocation?.addressName ?? "Not set"}
-          dropoffLocationName={tripDraft.dropoffLocation?.addressName ?? "Not set"}
-          onSelectCurrent={() => goToLocation("current")}
-          onSelectPickup={() => goToLocation("pickup")}
-          onSelectDropoff={() => goToLocation("dropoff")}
-        />
+        {activeView === "trip" ? (
+          <>
+            <TripSetupForm
+              value={{
+                cycleUsedHours: tripDraft.cycleUsedHours,
+                startStatus: tripDraft.startStatus,
+                startTime: tripDraft.startTime,
+              }}
+              statusOptions={STATUS_OPTIONS}
+              cycleUsedDisplay={cycleUsedDisplay}
+              errorMessage={errorMessage}
+              isSubmitting={isSubmitting}
+              onChange={handleTripFormChange}
+              onSubmit={handleCreateTrip}
+              currentLocationName={tripDraft.currentLocation?.addressName ?? "Not set"}
+              pickupLocationName={tripDraft.pickupLocation?.addressName ?? "Not set"}
+              dropoffLocationName={tripDraft.dropoffLocation?.addressName ?? "Not set"}
+              onSelectCurrent={() => goToLocation("current")}
+              onSelectPickup={() => goToLocation("pickup")}
+              onSelectDropoff={() => goToLocation("dropoff")}
+            />
 
-        {trip ? (
-          <ActiveTripPanel
-            trip={trip}
-            errorMessage={errorMessage}
-            warnings={warnings}
-            statusLabel={formatStatusLabel}
-            statusStartedAt={statusStartedAt}
-            onChangeStatus={handleOpenStatusModal}
-            completeTime={completeTime}
-            onCompleteTimeChange={setCompleteTime}
-            onCompleteTrip={handleCompleteTrip}
-            isSubmitting={isSubmitting}
-          />
-        ) : null}
-
-        {trip ? (
+            {trip ? (
+              <ActiveTripPanel
+                trip={trip}
+                errorMessage={errorMessage}
+                warnings={warnings}
+                statusLabel={formatStatusLabel}
+                statusStartedAt={statusStartedAt}
+                onChangeStatus={handleOpenStatusModal}
+                completeTime={completeTime}
+                onCompleteTimeChange={setCompleteTime}
+                onCompleteTrip={handleCompleteTrip}
+                isSubmitting={isSubmitting}
+              />
+            ) : null}
+          </>
+        ) : (
           <EldLogsPanel
             logs={logs}
             selectedIndex={selectedLogIndex}
@@ -305,7 +310,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
             onSelectIndex={setSelectedLogIndex}
             logLabel={logLabel}
           />
-        ) : null}
+        )}
       </Stack>
 
       <TripSummaryModal

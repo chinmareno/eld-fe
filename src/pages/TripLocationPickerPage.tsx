@@ -7,7 +7,7 @@ import {
   Typography,
 } from "@mui/material";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { Navigate, useNavigate, useParams } from "react-router-dom";
 import LocationMapCard from "../components/location/LocationMapCard";
 import LocationSearchCard from "../components/location/LocationSearchCard";
 import SelectedLocationCard from "../components/location/SelectedLocationCard";
@@ -15,17 +15,25 @@ import { reverseGeocode, searchLocations } from "../lib/geocoding";
 import type { TripLocation } from "../types/location";
 import type { TripDraft } from "../types/tripDraft";
 
-const DEFAULT_CENTER: [number, number] = [39.8283, -98.5795];
+const DEFAULT_LOCATION: TripLocation = {
+  addressName: "Chicago, Illinois, United States",
+  customName: "",
+  lat: 41.8781,
+  lng: -87.6298,
+};
 const DEBOUNCE_MS = 350;
+const REVERSE_DEBOUNCE_MS = 350;
 const MIN_QUERY_LENGTH = 3;
 const COORD_PRECISION = 0.000001;
+
+type LocationType = "current" | "pickup" | "dropoff";
 
 type TripLocationPickerPageProps = {
   tripDraft: TripDraft;
   onTripDraftChange: (draft: TripDraft) => void;
 };
 
-const getLabel = (type: string | undefined) => {
+const getLabel = (type: LocationType) => {
   switch (type) {
     case "current":
       return "Current location";
@@ -33,48 +41,59 @@ const getLabel = (type: string | undefined) => {
       return "Pickup location";
     case "dropoff":
       return "Dropoff location";
-    default:
-      return "Location";
   }
 };
 
-const getDraftLocation = (draft: TripDraft, type: string | undefined) => {
+const parseLocationType = (value: string | undefined): LocationType | null => {
+  if (value === "current" || value === "pickup" || value === "dropoff") {
+    return value;
+  }
+  return null;
+};
+
+const getDraftLocation = (draft: TripDraft, type: LocationType) => {
   if (type === "current") return draft.currentLocation;
   if (type === "pickup") return draft.pickupLocation;
-  if (type === "dropoff") return draft.dropoffLocation;
-  return null;
+  return draft.dropoffLocation;
 };
 
 const updateDraftLocation = (
   draft: TripDraft,
-  type: string | undefined,
+  type: LocationType,
   location: TripLocation,
 ) => {
   if (type === "current") return { ...draft, currentLocation: location };
   if (type === "pickup") return { ...draft, pickupLocation: location };
-  if (type === "dropoff") return { ...draft, dropoffLocation: location };
-  return draft;
+  return { ...draft, dropoffLocation: location };
 };
 
 function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPickerPageProps) {
   const navigate = useNavigate();
   const { type } = useParams();
+  const locationType = parseLocationType(type);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<TripLocation[]>([]);
   const [selectedLocation, setSelectedLocation] = useState<TripLocation | null>(
-    getDraftLocation(tripDraft, type),
+    locationType ? getDraftLocation(tripDraft, locationType) ?? DEFAULT_LOCATION : null,
   );
   const [mapCenter, setMapCenter] = useState<[number, number]>(
-    selectedLocation ? [selectedLocation.lat, selectedLocation.lng] : DEFAULT_CENTER,
+    selectedLocation
+      ? [selectedLocation.lat, selectedLocation.lng]
+      : [DEFAULT_LOCATION.lat, DEFAULT_LOCATION.lng],
   );
-  const [errorMessage, setErrorMessage] = useState("");
+  const [recenterToken, setRecenterToken] = useState(0);
+
   const [isSearching, setIsSearching] = useState(false);
   const [isLocatingCurrent, setIsLocatingCurrent] = useState(false);
   const [isResolvingAddress, setIsResolvingAddress] = useState(false);
   const reverseRequestIdRef = useRef(0);
+  const reverseTimerRef = useRef<number | null>(null);
+  const reverseAbortRef = useRef<AbortController | null>(null);
+  const skipNextReverseRef = useRef(false);
 
-  const label = getLabel(type);
+  const label = locationType ? getLabel(locationType) : "Location";
+  const errorMessage = "";
 
   useEffect(() => {
     const query = searchQuery.trim();
@@ -95,7 +114,7 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
         setSearchResults(results.map((result) => ({ ...result, customName: "" })));
       } catch {
         if (!isDisposed) {
-          setErrorMessage("Unable to search locations. Try again.");
+          setSearchResults([]);
         }
       } finally {
         if (!isDisposed) {
@@ -111,14 +130,29 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
   }, [searchQuery]);
 
   useEffect(() => {
+    if (reverseTimerRef.current !== null) {
+      window.clearTimeout(reverseTimerRef.current);
+      reverseTimerRef.current = null;
+    }
+    if (reverseAbortRef.current) {
+      reverseAbortRef.current.abort();
+      reverseAbortRef.current = null;
+    }
+
+    if (skipNextReverseRef.current) {
+      skipNextReverseRef.current = false;
+      return;
+    }
+
     const updateSelectedByCenter = async () => {
       const requestId = reverseRequestIdRef.current + 1;
       reverseRequestIdRef.current = requestId;
       setIsResolvingAddress(true);
-      setErrorMessage("");
+      const controller = new AbortController();
+      reverseAbortRef.current = controller;
 
       try {
-        const result = await reverseGeocode(mapCenter[0], mapCenter[1]);
+        const result = await reverseGeocode(mapCenter[0], mapCenter[1], controller.signal);
         if (reverseRequestIdRef.current !== requestId) {
           return;
         }
@@ -129,31 +163,67 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
               Math.abs(prev.lat - mapCenter[0]) < COORD_PRECISION &&
               Math.abs(prev.lng - mapCenter[1]) < COORD_PRECISION,
           );
+          const fallbackAddress =
+            isSameLocation && prev?.addressName && prev.addressName !== "Unknown"
+              ? prev.addressName
+              : result.addressName;
 
           return {
             ...result,
+            addressName: fallbackAddress,
             customName: isSameLocation ? prev?.customName ?? "" : "",
           };
         });
       } catch {
+        if (controller.signal.aborted) {
+          return;
+        }
         if (reverseRequestIdRef.current === requestId) {
-          setErrorMessage("Unable to resolve address.");
+          setSelectedLocation((prev) => {
+            if (prev?.addressName) {
+              return prev;
+            }
+            return {
+              addressName: "Unknown",
+              lat: mapCenter[0],
+              lng: mapCenter[1],
+              customName: prev?.customName ?? "",
+            };
+          });
         }
       } finally {
         if (reverseRequestIdRef.current === requestId) {
           setIsResolvingAddress(false);
         }
+        if (reverseAbortRef.current === controller) {
+          reverseAbortRef.current = null;
+        }
       }
     };
 
-    void updateSelectedByCenter();
+    reverseTimerRef.current = window.setTimeout(() => {
+      reverseTimerRef.current = null;
+      void updateSelectedByCenter();
+    }, REVERSE_DEBOUNCE_MS);
+
+    return () => {
+      if (reverseTimerRef.current !== null) {
+        window.clearTimeout(reverseTimerRef.current);
+        reverseTimerRef.current = null;
+      }
+      if (reverseAbortRef.current) {
+        reverseAbortRef.current.abort();
+        reverseAbortRef.current = null;
+      }
+    };
   }, [mapCenter]);
 
   const handleSelectLocation = (location: TripLocation) => {
-    setErrorMessage("");
     setSearchResults([]);
     setSearchQuery(location.addressName);
     setSelectedLocation(location);
+    skipNextReverseRef.current = true;
+    setRecenterToken((value) => value + 1);
     setMapCenter([location.lat, location.lng]);
   };
 
@@ -172,10 +242,8 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
 
   const handleUseCurrentLocation = () => {
     setIsLocatingCurrent(true);
-    setErrorMessage("");
 
     if (!navigator.geolocation) {
-      setErrorMessage("Geolocation is not supported in this browser.");
       setIsLocatingCurrent(false);
       return;
     }
@@ -183,11 +251,11 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
     navigator.geolocation.getCurrentPosition(
       (position) => {
         const nextCenter: [number, number] = [position.coords.latitude, position.coords.longitude];
+        setRecenterToken((value) => value + 1);
         setMapCenter(nextCenter);
         setIsLocatingCurrent(false);
       },
       () => {
-        setErrorMessage("Unable to access current location.");
         setIsLocatingCurrent(false);
       },
       { enableHighAccuracy: true },
@@ -195,15 +263,23 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
   };
 
   const handleSave = () => {
-    if (!selectedLocation) {
-      setErrorMessage("Select a location before saving.");
+    if (!locationType) {
+      navigate("/dashboard", { replace: true });
       return;
     }
 
-    const updated = updateDraftLocation(tripDraft, type, selectedLocation);
+    if (!selectedLocation) {
+      return;
+    }
+
+    const updated = updateDraftLocation(tripDraft, locationType, selectedLocation);
     onTripDraftChange(updated);
     navigate("/dashboard");
   };
+
+  if (!locationType) {
+    return <Navigate to="/dashboard" replace />;
+  }
 
   return (
     <Container maxWidth="md" sx={{ py: 6, px: { xs: 2, sm: 3, md: 4 } }}>
@@ -233,14 +309,14 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
 
         <LocationMapCard
           center={mapCenter}
-          selectedLocation={selectedLocation}
-          isResolvingAddress={isResolvingAddress}
+          recenterToken={recenterToken}
           onCenterChange={handleMapCenterChange}
         />
 
         {selectedLocation ? (
           <SelectedLocationCard
             location={selectedLocation}
+            isResolvingAddress={isResolvingAddress}
             onCustomNameChange={handleCustomNameChange}
           />
         ) : null}

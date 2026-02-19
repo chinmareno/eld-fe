@@ -1,5 +1,5 @@
 ﻿import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { ApiError } from "./lib/apiFetch";
@@ -79,33 +79,11 @@ function App() {
   };
 
   const showLogout = Boolean(user) && location.pathname !== "/login";
-
-  const protectedRoutes = useMemo(() => {
-    if (!user) return null;
-    return (
-      <Route element={<ProtectedRoute user={user} />}>
-        <Route
-          path="/dashboard"
-          element={
-            <DashboardPage
-              user={user}
-              tripDraft={tripDraft}
-              onTripDraftChange={setTripDraft}
-            />
-          }
-        />
-        <Route
-          path="/trip/location/:type"
-          element={
-            <TripLocationPickerPage
-              tripDraft={tripDraft}
-              onTripDraftChange={setTripDraft}
-            />
-          }
-        />
-      </Route>
-    );
-  }, [tripDraft, user]);
+  const viewParam = new URLSearchParams(location.search).get("view") ?? "trip";
+  const isTripView =
+    location.pathname === "/trip" || (location.pathname === "/dashboard" && viewParam !== "eld");
+  const isEldView =
+    location.pathname === "/eld" || (location.pathname === "/dashboard" && viewParam === "eld");
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
@@ -114,6 +92,24 @@ function App() {
           <Typography variant="h6" component="h1">
             Spotter ELD
           </Typography>
+          {showLogout ? (
+            <Box sx={{ ml: 3, display: "flex", gap: 1 }}>
+              <Button
+                color="inherit"
+                variant={isTripView ? "outlined" : "text"}
+                onClick={() => navigate("/trip")}
+              >
+                Trip
+              </Button>
+              <Button
+                color="inherit"
+                variant={isEldView ? "outlined" : "text"}
+                onClick={() => navigate("/eld")}
+              >
+                ELD
+              </Button>
+            </Box>
+          ) : null}
           <Box sx={{ flexGrow: 1 }} />
           {showLogout ? (
             <Button color="inherit" onClick={handleLogout} disabled={isLoggingOut}>
@@ -147,7 +143,31 @@ function App() {
               )
             }
           />
-          {protectedRoutes}
+          {user ? (
+            <Route element={<ProtectedRoute user={user} />}>
+              <Route
+                path="/dashboard"
+                element={
+                  <DashboardPage
+                    user={user}
+                    tripDraft={tripDraft}
+                    onTripDraftChange={setTripDraft}
+                  />
+                }
+              />
+              <Route
+                path="/trip/location/:type"
+                element={
+                  <TripLocationPickerPage
+                    tripDraft={tripDraft}
+                    onTripDraftChange={setTripDraft}
+                  />
+                }
+              />
+              <Route path="/trip" element={<Navigate to="/dashboard?view=trip" replace />} />
+              <Route path="/eld" element={<Navigate to="/dashboard?view=eld" replace />} />
+            </Route>
+          ) : null}
           <Route path="*" element={<NotFoundPage isAuthenticated={Boolean(user)} />} />
         </Routes>
       )}

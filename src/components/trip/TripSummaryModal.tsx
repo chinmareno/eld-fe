@@ -40,12 +40,10 @@ function TripSummaryModal({
           {trip ? (
             <Stack spacing={1}>
               <Typography variant="body1">
-                {trip.current_location_name} → {trip.pickup_location_name} →{" "}
-                {trip.dropoff_location_name}
+                {trip.current_location_name} | {trip.pickup_location_name} | {trip.dropoff_location_name}
               </Typography>
               <Typography variant="body2" color="text.secondary">
-                Estimated distance: {route?.distance_miles ?? "--"} miles · ETA:{" "}
-                {route?.eta_hours ?? "--"} hours
+                Estimated distance: {route?.distance_miles ?? "--"} miles | ETA: {route?.eta_hours ?? "--"} hours
               </Typography>
             </Stack>
           ) : null}

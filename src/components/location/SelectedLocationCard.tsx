@@ -1,29 +1,41 @@
-import { Card, CardContent, Stack, TextField, Typography } from "@mui/material";
+import { Card, CardContent, CircularProgress, Stack, TextField, Typography } from "@mui/material";
 import type { TripLocation } from "../../types/location";
-import { getTripLocationLabel } from "../../types/location";
 
 export type SelectedLocationCardProps = Readonly<{
   location: TripLocation;
+  isResolvingAddress: boolean;
   onCustomNameChange: (value: string) => void;
 }>;
 
-function SelectedLocationCard({ location, onCustomNameChange }: SelectedLocationCardProps) {
+function SelectedLocationCard({
+  location,
+  isResolvingAddress,
+  onCustomNameChange,
+}: SelectedLocationCardProps) {
   return (
     <Card>
       <CardContent>
         <Stack spacing={1}>
           <Typography variant="subtitle1">Selected address</Typography>
-          <Typography variant="body2" color="text.secondary">
-            {location.addressName}
-          </Typography>
+          {isResolvingAddress ? (
+            <Stack direction="row" spacing={1} alignItems="center">
+              <CircularProgress size={14} />
+              <Typography variant="body2" color="text.secondary">
+                Updating address...
+              </Typography>
+            </Stack>
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              {location.addressName}
+            </Typography>
+          )}
           <TextField
-            label="Custom location name (optional)"
-            placeholder="Example: Crazy Guy Factory"
+            label="Custom address name (optional)"
+            placeholder="Example: Main Distribution Center"
             value={location.customName}
             onChange={(event) => onCustomNameChange(event.target.value)}
             fullWidth
           />
-          <Typography variant="body2">{getTripLocationLabel(location)}</Typography>
           <Typography variant="caption" color="text.secondary">
             {location.lat}, {location.lng}
           </Typography>

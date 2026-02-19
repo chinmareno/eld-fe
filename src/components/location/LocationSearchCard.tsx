@@ -50,7 +50,6 @@ function LocationSearchCard({
               label="Search address"
               value={searchQuery}
               onChange={(event) => onSearchQueryChange(event.target.value)}
-              helperText="Results appear automatically (max 5)."
               fullWidth
             />
             <Button
