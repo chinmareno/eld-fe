@@ -13,9 +13,15 @@ export type TripStop = {
 
 export type TripSummary = {
   id: string;
-  current_location: string;
-  pickup_location: string;
-  dropoff_location: string;
+  current_location_name: string;
+  current_location_lat: string;
+  current_location_lng: string;
+  pickup_location_name: string;
+  pickup_location_lat: string;
+  pickup_location_lng: string;
+  dropoff_location_name: string;
+  dropoff_location_lat: string;
+  dropoff_location_lng: string;
   cycle_used_hours: string;
   current_status: TripStatus | null;
   current_status_started_at: string | null;
@@ -28,9 +34,15 @@ export type TripSummary = {
 };
 
 export type TripCreateRequest = {
-  current_location: string;
-  pickup_location: string;
-  dropoff_location: string;
+  current_location_name: string;
+  current_location_lat: number;
+  current_location_lng: number;
+  pickup_location_name: string;
+  pickup_location_lat: number;
+  pickup_location_lng: number;
+  dropoff_location_name: string;
+  dropoff_location_lat: number;
+  dropoff_location_lng: number;
   cycle_used_hours: number;
   start_status: TripStatus;
   start_time: string;

@@ -1,0 +1,78 @@
+import {
+  Button,
+  Dialog,
+  DialogContent,
+  DialogTitle,
+  MenuItem,
+  Stack,
+  TextField,
+} from "@mui/material";
+import type { FormEvent } from "react";
+import type { TripStatus } from "../../types/trip";
+
+type StatusOption = {
+  label: string;
+  value: TripStatus;
+};
+
+export type StatusChangeFormState = {
+  status: TripStatus;
+  effectiveAt: string;
+};
+
+export type StatusChangeModalProps = Readonly<{
+  open: boolean;
+  statusOptions: StatusOption[];
+  value: StatusChangeFormState;
+  isSubmitting: boolean;
+  onChange: (field: keyof StatusChangeFormState, value: string) => void;
+  onClose: () => void;
+  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
+}>;
+
+function StatusChangeModal({
+  open,
+  statusOptions,
+  value,
+  isSubmitting,
+  onChange,
+  onClose,
+  onSubmit,
+}: StatusChangeModalProps) {
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Change duty status</DialogTitle>
+      <DialogContent dividers>
+        <Stack spacing={2} component="form" onSubmit={onSubmit}>
+          <TextField
+            select
+            label="Status"
+            value={value.status}
+            onChange={(event) => onChange("status", event.target.value)}
+            fullWidth
+            required
+          >
+            {statusOptions.map((option) => (
+              <MenuItem key={option.value} value={option.value}>
+                {option.label}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            label="Effective time"
+            type="datetime-local"
+            value={value.effectiveAt}
+            onChange={(event) => onChange("effectiveAt", event.target.value)}
+            InputLabelProps={{ shrink: true }}
+            required
+          />
+          <Button type="submit" variant="contained" disabled={isSubmitting}>
+            {isSubmitting ? "Saving..." : "Save status"}
+          </Button>
+        </Stack>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+export default StatusChangeModal;

@@ -1,13 +1,16 @@
-import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
-import { useEffect, useState } from "react";
+﻿import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
+import { useEffect, useMemo, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import ProtectedRoute from "./components/ProtectedRoute";
 import { ApiError } from "./lib/apiFetch";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
 import NotFoundPage from "./pages/NotFoundPage";
+import TripLocationPickerPage from "./pages/TripLocationPickerPage";
 import { authService } from "./services/authService";
 import type { User } from "./types/auth";
+import type { TripDraft } from "./types/tripDraft";
+import { getTimeInputValue } from "./lib/timezone";
 
 function App() {
   const navigate = useNavigate();
@@ -15,6 +18,16 @@ function App() {
   const [user, setUser] = useState<User | null>(null);
   const [isAuthChecked, setIsAuthChecked] = useState(false);
   const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const driverTimeZone = user?.home_terminal_tz ?? "America/New_York";
+
+  const [tripDraft, setTripDraft] = useState<TripDraft>(() => ({
+    currentLocation: null,
+    pickupLocation: null,
+    dropoffLocation: null,
+    cycleUsedHours: "0",
+    startStatus: "off_duty",
+    startTime: getTimeInputValue(driverTimeZone),
+  }));
 
   useEffect(() => {
     let isMounted = true;
@@ -43,6 +56,17 @@ function App() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!user) {
+      return;
+    }
+    setTripDraft((prev) => ({
+      ...prev,
+      cycleUsedHours: prev.cycleUsedHours || "0",
+      startTime: getTimeInputValue(user.home_terminal_tz ?? "America/New_York"),
+    }));
+  }, [user]);
+
   const handleLogout = async () => {
     setIsLoggingOut(true);
     try {
@@ -55,6 +79,33 @@ function App() {
   };
 
   const showLogout = Boolean(user) && location.pathname !== "/login";
+
+  const protectedRoutes = useMemo(() => {
+    if (!user) return null;
+    return (
+      <Route element={<ProtectedRoute user={user} />}>
+        <Route
+          path="/dashboard"
+          element={
+            <DashboardPage
+              user={user}
+              tripDraft={tripDraft}
+              onTripDraftChange={setTripDraft}
+            />
+          }
+        />
+        <Route
+          path="/trip/location/:type"
+          element={
+            <TripLocationPickerPage
+              tripDraft={tripDraft}
+              onTripDraftChange={setTripDraft}
+            />
+          }
+        />
+      </Route>
+    );
+  }, [tripDraft, user]);
 
   return (
     <Box sx={{ minHeight: "100vh", bgcolor: "background.default" }}>
@@ -85,22 +136,20 @@ function App() {
           <CircularProgress />
         </Box>
       ) : (
-      <Routes>
-        <Route
-          path="/login"
-          element={
-            user ? (
-              <Navigate to="/dashboard" replace />
-            ) : (
-              <LoginPage onLoginSuccess={setUser} />
-            )
-          }
-        />
-        <Route element={<ProtectedRoute user={user} />}>
-          <Route path="/dashboard" element={<DashboardPage user={user as User} />} />
-        </Route>
-        <Route path="*" element={<NotFoundPage isAuthenticated={Boolean(user)} />} />
-      </Routes>
+        <Routes>
+          <Route
+            path="/login"
+            element={
+              user ? (
+                <Navigate to="/dashboard" replace />
+              ) : (
+                <LoginPage onLoginSuccess={setUser} />
+              )
+            }
+          />
+          {protectedRoutes}
+          <Route path="*" element={<NotFoundPage isAuthenticated={Boolean(user)} />} />
+        </Routes>
       )}
     </Box>
   );
