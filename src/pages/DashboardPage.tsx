@@ -12,7 +12,7 @@ function DashboardPage({ user }: DashboardPageProps) {
         <CardContent sx={{ p: 4 }}>
           <Stack spacing={2}>
             <Typography variant="h4" color="text.primary">
-              Welcome, {user.username}
+              Welcome, {user.driver_name ?? user.username}
             </Typography>
             <Typography variant="body1" color="text.secondary">
               Login slice is active. Next step is Trip Setup and duty-status
