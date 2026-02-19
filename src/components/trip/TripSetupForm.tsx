@@ -25,7 +25,6 @@ export type TripSetupFormState = {
 export type TripSetupFormProps = Readonly<{
   value: TripSetupFormState;
   statusOptions: StatusOption[];
-  cycleUsedDisplay: string;
   errorMessage: string;
   isSubmitting: boolean;
   currentLocationName: string;
@@ -41,7 +40,6 @@ export type TripSetupFormProps = Readonly<{
 function TripSetupForm({
   value,
   statusOptions,
-  cycleUsedDisplay,
   errorMessage,
   isSubmitting,
   currentLocationName,
@@ -98,7 +96,6 @@ function TripSetupForm({
               value={value.cycleUsedHours}
               onChange={(event) => onChange("cycleUsedHours", event.target.value)}
               inputProps={{ min: 0, max: 70, step: "0.25" }}
-              helperText={`Your profile shows ${cycleUsedDisplay}.`}
               fullWidth
               required
             />

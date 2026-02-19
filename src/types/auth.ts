@@ -4,7 +4,6 @@ export type User = {
   driver_name?: string;
   email: string;
   home_terminal_tz?: string;
-  current_cycle_used?: string;
 };
 
 export type LoginResponse = {

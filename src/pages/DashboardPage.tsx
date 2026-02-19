@@ -87,8 +87,6 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   });
   const [completeTime, setCompleteTime] = useState(getTimeInputValue(driverTimeZone));
 
-  const cycleUsedDisplay = `${user.current_cycle_used ?? "0"} hours`;
-
   const polylineCoords = useMemo(() => {
     if (!route?.polyline) return [];
     try {
@@ -274,7 +272,6 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
                 startTime: tripDraft.startTime,
               }}
               statusOptions={STATUS_OPTIONS}
-              cycleUsedDisplay={cycleUsedDisplay}
               errorMessage={errorMessage}
               isSubmitting={isSubmitting}
               onChange={handleTripFormChange}
