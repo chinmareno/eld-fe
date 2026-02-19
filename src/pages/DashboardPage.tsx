@@ -86,6 +86,9 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     effectiveAt: getTimeInputValue(driverTimeZone),
   });
   const [completeTime, setCompleteTime] = useState(getTimeInputValue(driverTimeZone));
+  const isLocationComplete = Boolean(
+    tripDraft.currentLocation && tripDraft.pickupLocation && tripDraft.dropoffLocation,
+  );
 
   const polylineCoords = useMemo(() => {
     if (!route?.polyline) return [];
@@ -141,6 +144,12 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
       return;
     }
 
+    const cycleUsedHours = Number(tripDraft.cycleUsedHours);
+    if (!Number.isFinite(cycleUsedHours) || cycleUsedHours <= 0 || cycleUsedHours > 70) {
+      setErrorMessage("Cycle used hours must be greater than 0 and up to 70.");
+      return;
+    }
+
     setIsSubmitting(true);
     setErrorMessage("");
     setWarnings([]);
@@ -155,7 +164,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
       dropoff_location_name: getTripLocationLabel(tripDraft.dropoffLocation),
       dropoff_location_lat: tripDraft.dropoffLocation.lat,
       dropoff_location_lng: tripDraft.dropoffLocation.lng,
-      cycle_used_hours: Number(tripDraft.cycleUsedHours),
+      cycle_used_hours: cycleUsedHours,
       start_status: tripDraft.startStatus,
       start_time: toIsoFromZonedInput(tripDraft.startTime, driverTimeZone),
     };
@@ -274,6 +283,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
               statusOptions={STATUS_OPTIONS}
               errorMessage={errorMessage}
               isSubmitting={isSubmitting}
+              isLocationComplete={isLocationComplete}
               onChange={handleTripFormChange}
               onSubmit={handleCreateTrip}
               currentLocationName={tripDraft.currentLocation?.addressName ?? "Not set"}

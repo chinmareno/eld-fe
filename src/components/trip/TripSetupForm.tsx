@@ -27,6 +27,7 @@ export type TripSetupFormProps = Readonly<{
   statusOptions: StatusOption[];
   errorMessage: string;
   isSubmitting: boolean;
+  isLocationComplete: boolean;
   currentLocationName: string;
   pickupLocationName: string;
   dropoffLocationName: string;
@@ -42,6 +43,7 @@ function TripSetupForm({
   statusOptions,
   errorMessage,
   isSubmitting,
+  isLocationComplete,
   currentLocationName,
   pickupLocationName,
   dropoffLocationName,
@@ -51,6 +53,12 @@ function TripSetupForm({
   onChange,
   onSubmit,
 }: TripSetupFormProps) {
+  const parsedCycleUsedHours = Number(value.cycleUsedHours);
+  const isCycleUsedHoursValid =
+    Number.isFinite(parsedCycleUsedHours) &&
+    parsedCycleUsedHours > 0 &&
+    parsedCycleUsedHours <= 70;
+
   return (
     <Card>
       <CardContent>
@@ -96,6 +104,8 @@ function TripSetupForm({
               value={value.cycleUsedHours}
               onChange={(event) => onChange("cycleUsedHours", event.target.value)}
               inputProps={{ min: 0, max: 70, step: "0.25" }}
+              error={!isCycleUsedHoursValid}
+              helperText={!isCycleUsedHoursValid ? "Cycle used hours must be greater than 0 and up to 70." : ""}
               fullWidth
               required
             />
@@ -128,7 +138,7 @@ function TripSetupForm({
             type="submit"
             variant="contained"
             size="large"
-            disabled={isSubmitting}
+            disabled={isSubmitting || !isCycleUsedHoursValid || !isLocationComplete}
           >
             {isSubmitting ? "Creating trip..." : "Create trip"}
           </Button>
