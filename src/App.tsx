@@ -1,9 +1,11 @@
 import { AppBar, Box, Button, CircularProgress, Toolbar, Typography } from "@mui/material";
 import { useEffect, useState } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
+import ProtectedRoute from "./components/ProtectedRoute";
 import { ApiError } from "./lib/apiFetch";
 import DashboardPage from "./pages/DashboardPage";
 import LoginPage from "./pages/LoginPage";
+import NotFoundPage from "./pages/NotFoundPage";
 import { authService } from "./services/authService";
 import type { User } from "./types/auth";
 
@@ -94,16 +96,10 @@ function App() {
             )
           }
         />
-        <Route
-          path="/dashboard"
-          element={
-            user ? <DashboardPage user={user} /> : <Navigate to="/login" replace />
-          }
-        />
-        <Route
-          path="*"
-          element={<Navigate to={user ? "/dashboard" : "/login"} replace />}
-        />
+        <Route element={<ProtectedRoute user={user} />}>
+          <Route path="/dashboard" element={<DashboardPage user={user as User} />} />
+        </Route>
+        <Route path="*" element={<NotFoundPage isAuthenticated={Boolean(user)} />} />
       </Routes>
       )}
     </Box>
