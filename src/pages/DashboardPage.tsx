@@ -15,8 +15,8 @@ function DashboardPage({ user }: DashboardPageProps) {
               Welcome, {user.driver_name ?? user.username}
             </Typography>
             <Typography variant="body1" color="text.secondary">
-              Login slice is active. Next step is Trip Setup and duty-status
-              workflow.
+              You're signed in. Start by setting up your trip and updating your
+              duty status.
             </Typography>
           </Stack>
         </CardContent>
