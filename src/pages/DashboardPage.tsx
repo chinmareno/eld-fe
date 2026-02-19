@@ -28,6 +28,7 @@ import type { TripSetupFormState } from "../components/trip/TripSetupForm";
 import TripSummaryModal from "../components/trip/TripSummaryModal";
 import type { StatusChangeFormState } from "../components/trip/StatusChangeModal";
 import type { TripDraft } from "../types/tripDraft";
+import { getTripLocationLabel } from "../types/location";
 
 const SERVER_UNREACHABLE_ERROR = "Unable to reach server. Please try again.";
 
@@ -144,13 +145,13 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     setWarnings([]);
 
     const payload: TripCreateRequest = {
-      current_location_name: tripDraft.currentLocation.name,
+      current_location_name: getTripLocationLabel(tripDraft.currentLocation),
       current_location_lat: tripDraft.currentLocation.lat,
       current_location_lng: tripDraft.currentLocation.lng,
-      pickup_location_name: tripDraft.pickupLocation.name,
+      pickup_location_name: getTripLocationLabel(tripDraft.pickupLocation),
       pickup_location_lat: tripDraft.pickupLocation.lat,
       pickup_location_lng: tripDraft.pickupLocation.lng,
-      dropoff_location_name: tripDraft.dropoffLocation.name,
+      dropoff_location_name: getTripLocationLabel(tripDraft.dropoffLocation),
       dropoff_location_lat: tripDraft.dropoffLocation.lat,
       dropoff_location_lng: tripDraft.dropoffLocation.lng,
       cycle_used_hours: Number(tripDraft.cycleUsedHours),
@@ -273,9 +274,9 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
           isSubmitting={isSubmitting}
           onChange={handleTripFormChange}
           onSubmit={handleCreateTrip}
-          currentLocationName={tripDraft.currentLocation?.name ?? "Not set"}
-          pickupLocationName={tripDraft.pickupLocation?.name ?? "Not set"}
-          dropoffLocationName={tripDraft.dropoffLocation?.name ?? "Not set"}
+          currentLocationName={tripDraft.currentLocation?.addressName ?? "Not set"}
+          pickupLocationName={tripDraft.pickupLocation?.addressName ?? "Not set"}
+          dropoffLocationName={tripDraft.dropoffLocation?.addressName ?? "Not set"}
           onSelectCurrent={() => goToLocation("current")}
           onSelectPickup={() => goToLocation("pickup")}
           onSelectDropoff={() => goToLocation("dropoff")}

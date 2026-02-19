@@ -3,19 +3,24 @@ import {
   Button,
   Card,
   CardContent,
+  CircularProgress,
+  Divider,
   Stack,
   TextField,
+  Typography,
 } from "@mui/material";
+import MyLocationIcon from "@mui/icons-material/MyLocation";
 import type { TripLocation } from "../../types/location";
+import { getTripLocationLabel } from "../../types/location";
 
 export type LocationSearchCardProps = Readonly<{
   errorMessage: string;
   searchQuery: string;
   isSearching: boolean;
+  isLocatingCurrent: boolean;
   searchResults: TripLocation[];
   selectedLocation: TripLocation | null;
   onSearchQueryChange: (value: string) => void;
-  onSearch: () => void;
   onUseCurrentLocation: () => void;
   onSelectLocation: (location: TripLocation) => void;
 }>;
@@ -24,10 +29,10 @@ function LocationSearchCard({
   errorMessage,
   searchQuery,
   isSearching,
+  isLocatingCurrent,
   searchResults,
   selectedLocation,
   onSearchQueryChange,
-  onSearch,
   onUseCurrentLocation,
   onSelectLocation,
 }: LocationSearchCardProps) {
@@ -45,20 +50,27 @@ function LocationSearchCard({
               label="Search address"
               value={searchQuery}
               onChange={(event) => onSearchQueryChange(event.target.value)}
+              helperText="Results appear automatically (max 5)."
               fullWidth
             />
-            <Button variant="contained" onClick={onSearch} disabled={isSearching}>
-              {isSearching ? "Searching..." : "Search"}
-            </Button>
-            <Button variant="outlined" onClick={onUseCurrentLocation}>
-              Use current location
+            <Button
+              variant="contained"
+              onClick={onUseCurrentLocation}
+              disabled={isLocatingCurrent}
+              startIcon={
+                isLocatingCurrent ? <CircularProgress color="inherit" size={16} /> : <MyLocationIcon />
+              }
+            >
+              {isLocatingCurrent ? "Locating..." : "Use my current location"}
             </Button>
           </Stack>
+          {isSearching ? <Typography variant="body2">Searching...</Typography> : null}
           {searchResults.length ? (
             <Stack spacing={1}>
+              <Divider />
               {searchResults.map((result) => (
                 <Button
-                  key={`${result.lat}-${result.lng}`}
+                  key={`${result.lat}-${result.lng}-${result.addressName}`}
                   variant={
                     selectedLocation?.lat === result.lat &&
                     selectedLocation?.lng === result.lng
@@ -67,7 +79,7 @@ function LocationSearchCard({
                   }
                   onClick={() => onSelectLocation(result)}
                 >
-                  {result.name}
+                  {getTripLocationLabel(result)}
                 </Button>
               ))}
             </Stack>

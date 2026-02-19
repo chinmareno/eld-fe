@@ -1,5 +1,5 @@
 export type GeocodeResult = {
-  name: string;
+  addressName: string;
   lat: number;
   lng: number;
 };
@@ -20,7 +20,7 @@ export const searchLocations = async (query: string): Promise<GeocodeResult[]> =
   }
   const data: { display_name: string; lat: string; lon: string }[] = await response.json();
   return data.map((item) => ({
-    name: item.display_name,
+    addressName: item.display_name,
     lat: Number(item.lat),
     lng: Number(item.lon),
   }));
@@ -40,7 +40,7 @@ export const reverseGeocode = async (lat: number, lng: number): Promise<GeocodeR
   }
   const data: { display_name?: string } = await response.json();
   return {
-    name: data.display_name ?? "Selected location",
+    addressName: data.display_name ?? "Selected location",
     lat,
     lng,
   };
