@@ -16,6 +16,9 @@ import type {
 const createTrip = (payload: TripCreateRequest) =>
   apiFetch.post<TripCreateResponse>("/trips/", payload);
 
+const previewRoute = (payload: TripCreateRequest) =>
+  apiFetch.post<TripRouteResponse>("/trips/preview-route/", payload);
+
 const getActiveTrip = () => apiFetch.get<ActiveTripResponse>("/trips/active/");
 
 const getRoute = (tripId: string) =>
@@ -79,6 +82,7 @@ const getNearbyPois = ({ lat, lng, radiusKm = 15, limit = 3, signal }: NearbyPoi
 
 const tripService = {
   createTrip,
+  previewRoute,
   getActiveTrip,
   getRoute,
   addStatusEvent,

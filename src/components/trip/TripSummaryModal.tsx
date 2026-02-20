@@ -193,6 +193,7 @@ function TripSummaryModal({
   const visibleStopsWithCoords = hasEtaHours
     ? stopsWithCoords.filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
     : [];
+  const tripMapKey = route?.polyline ?? `${trip?.id ?? "preview-map"}`;
 
   let legs: [number, number][][] = [];
   if (trip && polylineCoords.length > 1) {
@@ -357,6 +358,7 @@ function TripSummaryModal({
           </Stack>
 
           <TripMap
+            key={tripMapKey}
             center={mapCenter}
             polyline={polylineCoords}
             legs={legs}

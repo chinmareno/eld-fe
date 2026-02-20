@@ -3,7 +3,7 @@ import L from "leaflet";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CircleMarker,
   MapContainer,
@@ -11,6 +11,7 @@ import {
   Polyline,
   Popup,
   TileLayer,
+  useMap,
   useMapEvents,
 } from "react-leaflet";
 import type { NearbyPoi, TripStop } from "../../types/trip";
@@ -102,6 +103,53 @@ function ZoomObserver({ onZoomChange }: ZoomObserverProps) {
   return null;
 }
 
+type MapViewportControllerProps = Readonly<{
+  polyline: [number, number][];
+  locations: TripLocationMarker[];
+}>;
+
+function MapViewportController({ polyline, locations }: MapViewportControllerProps) {
+  const map = useMap();
+
+  const bounds = useMemo(() => {
+    const points = polyline.length > 0
+      ? polyline
+      : locations.map((location) => location.coord);
+    if (points.length < 2) {
+      return null;
+    }
+    return L.latLngBounds(points.map((point) => L.latLng(point[0], point[1])));
+  }, [locations, polyline]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      map.invalidateSize();
+
+      if (bounds) {
+        map.fitBounds(bounds, {
+          animate: false,
+          maxZoom: 10,
+          padding: [28, 28],
+        });
+        return;
+      }
+
+      const fallbackPoint = polyline[0] ?? locations[0]?.coord;
+      if (fallbackPoint) {
+        map.setView(fallbackPoint, Math.max(map.getZoom(), DEFAULT_ZOOM), {
+          animate: false,
+        });
+      }
+    }, 0);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [bounds, locations, map, polyline]);
+
+  return null;
+}
+
 function TripMap({ center, polyline, legs, stops, nearbyPois, locations }: TripMapProps) {
   const hasLegs = legs.length > 0;
   const [zoom, setZoom] = useState(DEFAULT_ZOOM);
@@ -111,6 +159,7 @@ function TripMap({ center, polyline, legs, stops, nearbyPois, locations }: TripM
     <Box sx={{ height: 360, borderRadius: 2, overflow: "hidden", position: "relative" }}>
       <MapContainer center={center} zoom={DEFAULT_ZOOM} style={{ height: "100%", width: "100%" }}>
         <ZoomObserver onZoomChange={setZoom} />
+        <MapViewportController polyline={polyline} locations={locations} />
         <TileLayer
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="&copy; OpenStreetMap contributors"

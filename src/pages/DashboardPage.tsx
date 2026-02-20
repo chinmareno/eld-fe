@@ -85,6 +85,23 @@ const toCoordinate = (value: number) => Number(value.toFixed(6));
 const ELD_PAGE_SIZE = 20;
 const ELD_MAX_RANGE_DAYS = 30;
 
+const buildFallbackPolyline = (payload: TripCreateRequest) =>
+  JSON.stringify([
+    [payload.current_location_lat, payload.current_location_lng],
+    [payload.pickup_location_lat, payload.pickup_location_lng],
+    [payload.dropoff_location_lat, payload.dropoff_location_lng],
+  ]);
+
+const normalizePreviewRoute = (
+  previewRoute: TripRouteResponse,
+  payload: TripCreateRequest,
+): TripRouteResponse => ({
+  distance_miles: previewRoute.distance_miles ?? null,
+  eta_hours: previewRoute.eta_hours ?? null,
+  stops: Array.isArray(previewRoute.stops) ? previewRoute.stops : [],
+  polyline: previewRoute.polyline ?? buildFallbackPolyline(payload),
+});
+
 const addDays = (isoDate: string, days: number) => {
   const date = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(date.getTime())) {
@@ -479,10 +496,26 @@ function DashboardPage({
       completed_at: null,
     };
 
-    setPendingTripPayload(payload);
-    setSummaryPreviewTrip(previewTrip);
-    setRoute(null);
-    setSummaryOpen(true);
+    setIsSubmitting(true);
+    setErrorMessage("");
+    try {
+      const previewRoute = normalizePreviewRoute(
+        await tripService.previewRoute(payload),
+        payload,
+      );
+      setPendingTripPayload(payload);
+      setSummaryPreviewTrip(previewTrip);
+      setRoute(previewRoute);
+      setSummaryOpen(true);
+    } catch (error) {
+      setPendingTripPayload(null);
+      setSummaryPreviewTrip(null);
+      setRoute(null);
+      setSummaryOpen(false);
+      setErrorMessage(getTripErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleConfirmTrip = async () => {
