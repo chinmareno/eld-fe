@@ -60,6 +60,8 @@ const buildGridEvents = (logDay: EldLogDay | null, timeZone: string) => {
   }));
 };
 
+const toCoordinate = (value: number) => Number(value.toFixed(6));
+
 type DashboardPageProps = {
   user: User;
   tripDraft: TripDraft;
@@ -168,14 +170,14 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
 
     const payload: TripCreateRequest = {
       current_location_name: getTripLocationLabel(tripDraft.currentLocation),
-      current_location_lat: tripDraft.currentLocation.lat,
-      current_location_lng: tripDraft.currentLocation.lng,
+      current_location_lat: toCoordinate(tripDraft.currentLocation.lat),
+      current_location_lng: toCoordinate(tripDraft.currentLocation.lng),
       pickup_location_name: getTripLocationLabel(tripDraft.pickupLocation),
-      pickup_location_lat: tripDraft.pickupLocation.lat,
-      pickup_location_lng: tripDraft.pickupLocation.lng,
+      pickup_location_lat: toCoordinate(tripDraft.pickupLocation.lat),
+      pickup_location_lng: toCoordinate(tripDraft.pickupLocation.lng),
       dropoff_location_name: getTripLocationLabel(tripDraft.dropoffLocation),
-      dropoff_location_lat: tripDraft.dropoffLocation.lat,
-      dropoff_location_lng: tripDraft.dropoffLocation.lng,
+      dropoff_location_lat: toCoordinate(tripDraft.dropoffLocation.lat),
+      dropoff_location_lng: toCoordinate(tripDraft.dropoffLocation.lng),
       cycle_used_hours: cycleUsedHours,
       start_status: tripDraft.startStatus,
       start_time: toIsoFromZonedInput(tripDraft.startTime, driverTimeZone),
