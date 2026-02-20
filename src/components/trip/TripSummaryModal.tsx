@@ -172,9 +172,17 @@ function TripSummaryModal({
         <Stack spacing={3}>
           {trip ? (
             <Stack spacing={1}>
-              <Typography variant="body1">
-                {trip.current_location_name} | {trip.pickup_location_name} | {trip.dropoff_location_name}
-              </Typography>
+              <Stack spacing={0.5}>
+                <Typography variant="body2">
+                  <strong>Current location:</strong> {trip.current_location_name}
+                </Typography>
+                <Typography variant="body2">
+                  <strong>Pickup location:</strong> {trip.pickup_location_name}
+                </Typography>
+                <Typography variant="body2">
+                  <strong>Drop-off location:</strong> {trip.dropoff_location_name}
+                </Typography>
+              </Stack>
               <Stack
                 direction={{ xs: "column", sm: "row" }}
                 spacing={{ xs: 0.5, sm: 2 }}
