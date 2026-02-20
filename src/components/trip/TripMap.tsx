@@ -3,8 +3,8 @@ import L from "leaflet";
 import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
 import markerIcon from "leaflet/dist/images/marker-icon.png";
 import markerShadow from "leaflet/dist/images/marker-shadow.png";
-import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
-import type { TripStop } from "../../types/trip";
+import { CircleMarker, MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
+import type { NearbyPoi, TripStop } from "../../types/trip";
 
 export type TripStopWithCoord = TripStop & { coord: [number, number] };
 
@@ -13,6 +13,7 @@ export type TripMapProps = Readonly<{
   polyline: [number, number][];
   legs: [number, number][][];
   stops: TripStopWithCoord[];
+  nearbyPois: NearbyPoi[];
 }>;
 
 const stopMarkerIcon = L.icon({
@@ -25,7 +26,7 @@ const stopMarkerIcon = L.icon({
   shadowSize: [41, 41],
 });
 
-function TripMap({ center, polyline, legs, stops }: TripMapProps) {
+function TripMap({ center, polyline, legs, stops, nearbyPois }: TripMapProps) {
   const hasLegs = legs.length > 0;
 
   return (
@@ -56,6 +57,36 @@ function TripMap({ center, polyline, legs, stops }: TripMapProps) {
               <br />ETA: {stop.eta_hours}h
             </Popup>
           </Marker>
+        ))}
+        {nearbyPois.map((poi) => (
+          <CircleMarker
+            key={poi.id}
+            center={[poi.lat, poi.lng]}
+            radius={6}
+            pathOptions={{
+              color: "#ffffff",
+              weight: 1,
+              fillOpacity: 0.95,
+              fillColor:
+                poi.category === "fuel"
+                  ? "#ef6c00"
+                  : poi.category === "parking"
+                    ? "#1565c0"
+                    : "#2e7d32",
+            }}
+          >
+            <Popup>
+              <strong>{poi.name}</strong>
+              <br />
+              {poi.category === "fuel"
+                ? "Fuel"
+                : poi.category === "parking"
+                  ? "Parking"
+                  : "Rest area"}
+              <br />
+              About {poi.distance_miles} miles from planned stop
+            </Popup>
+          </CircleMarker>
         ))}
       </MapContainer>
     </Box>

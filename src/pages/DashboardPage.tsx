@@ -1,6 +1,6 @@
 import { Card, CardContent, Container, Stack, Typography } from "@mui/material";
 import type { FormEvent } from "react";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import ActiveTripPanel from "../components/trip/ActiveTripPanel";
 import EldLogsPanel from "../components/trip/EldLogsPanel";
@@ -23,6 +23,7 @@ import type { User } from "../types/auth";
 import { getTripLocationLabel } from "../types/location";
 import type {
   EldLogDay,
+  NearbyPoi,
   TripCreateRequest,
   TripRouteResponse,
   TripStatus,
@@ -79,6 +80,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   const [logs, setLogs] = useState<EldLogDay[]>([]);
   const [selectedLogIndex, setSelectedLogIndex] = useState(0);
   const [warnings, setWarnings] = useState<string[]>([]);
+  const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
@@ -136,6 +138,51 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
 
   const selectedLogDay = logs[selectedLogIndex] ?? null;
   const gridEvents = buildGridEvents(selectedLogDay, driverTimeZone);
+
+  useEffect(() => {
+    if (!summaryOpen || stopsWithCoords.length === 0) {
+      setNearbyPois([]);
+      return;
+    }
+
+    const controller = new AbortController();
+
+    const loadNearbyPois = async () => {
+      try {
+        const responses = await Promise.all(
+          stopsWithCoords.map((stop) =>
+            tripService.getNearbyPois({
+              lat: stop.coord[0],
+              lng: stop.coord[1],
+              signal: controller.signal,
+            }),
+          ),
+        );
+        const uniquePois = new Map<string, NearbyPoi>();
+        for (const response of responses) {
+          for (const poi of response.results) {
+            const key = poi.id || `${poi.category}:${poi.lat}:${poi.lng}`;
+            if (!uniquePois.has(key)) {
+              uniquePois.set(key, poi);
+            }
+          }
+        }
+        setNearbyPois(Array.from(uniquePois.values()));
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
+        console.error(error);
+        setNearbyPois([]);
+      }
+    };
+
+    void loadNearbyPois();
+
+    return () => {
+      controller.abort();
+    };
+  }, [summaryOpen, stopsWithCoords]);
 
   const handleTripFormChange = (field: keyof TripSetupFormState, value: string) => {
     if (field === "startStatus") {
@@ -341,6 +388,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
         mapCenter={mapCenter}
         polylineCoords={polylineCoords}
         stopsWithCoords={stopsWithCoords}
+        nearbyPois={nearbyPois}
         onClose={() => setSummaryOpen(false)}
         onConfirm={handleConfirmTrip}
       />

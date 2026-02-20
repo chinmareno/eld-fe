@@ -1,6 +1,7 @@
 import { apiFetch } from "../lib/apiFetch";
 import type {
   EldLogsResponse,
+  NearbyPoiResponse,
   StatusEventCreateRequest,
   StatusEventCreateResponse,
   TripCompleteRequest,
@@ -28,12 +29,28 @@ const completeTrip = (tripId: string, payload: TripCompleteRequest) =>
 const getEldLogs = (tripId: string) =>
   apiFetch.get<EldLogsResponse>(`/trips/${tripId}/eld-logs/`);
 
+type NearbyPoiParams = {
+  lat: number;
+  lng: number;
+  radiusKm?: number;
+  limit?: number;
+  signal?: AbortSignal;
+};
+
+const getNearbyPois = ({ lat, lng, radiusKm = 15, limit = 3, signal }: NearbyPoiParams) =>
+  apiFetch.get<NearbyPoiResponse>(
+    `/pois/nearby/?lat=${lat}&lng=${lng}&radius_km=${radiusKm}&limit=${limit}`,
+    undefined,
+    signal,
+  );
+
 const tripService = {
   createTrip,
   getRoute,
   addStatusEvent,
   completeTrip,
   getEldLogs,
+  getNearbyPois,
 };
 
 export { tripService };

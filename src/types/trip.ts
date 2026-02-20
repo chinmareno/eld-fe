@@ -60,6 +60,21 @@ export type TripRouteResponse = {
   polyline: string | null;
 };
 
+export type NearbyPoiCategory = "fuel" | "parking" | "rest_area";
+
+export type NearbyPoi = {
+  id: string;
+  name: string;
+  category: NearbyPoiCategory;
+  lat: number;
+  lng: number;
+  distance_miles: number;
+};
+
+export type NearbyPoiResponse = {
+  results: NearbyPoi[];
+};
+
 export type StatusEvent = {
   id: string;
   status: TripStatus;

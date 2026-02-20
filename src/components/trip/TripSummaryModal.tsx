@@ -12,7 +12,7 @@ import {
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import { useState } from "react";
 import type { MouseEvent } from "react";
-import type { TripRouteResponse, TripStop, TripSummary } from "../../types/trip";
+import type { NearbyPoi, TripRouteResponse, TripStop, TripSummary } from "../../types/trip";
 import TripMap from "./TripMap";
 import type { TripStopWithCoord } from "./TripMap";
 
@@ -118,6 +118,7 @@ export type TripSummaryModalProps = Readonly<{
   mapCenter: [number, number];
   polylineCoords: [number, number][];
   stopsWithCoords: TripStopWithCoord[];
+  nearbyPois: NearbyPoi[];
   onClose: () => void;
   onConfirm: () => void;
 }>;
@@ -129,6 +130,7 @@ function TripSummaryModal({
   mapCenter,
   polylineCoords,
   stopsWithCoords,
+  nearbyPois,
   onClose,
   onConfirm,
 }: TripSummaryModalProps) {
@@ -230,7 +232,13 @@ function TripSummaryModal({
             )}
           </Stack>
 
-          <TripMap center={mapCenter} polyline={polylineCoords} legs={legs} stops={visibleStopsWithCoords} />
+          <TripMap
+            center={mapCenter}
+            polyline={polylineCoords}
+            legs={legs}
+            stops={visibleStopsWithCoords}
+            nearbyPois={nearbyPois}
+          />
         </Stack>
       </DialogContent>
       <DialogActions>
