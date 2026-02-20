@@ -14,7 +14,7 @@ import { useState } from "react";
 import type { MouseEvent } from "react";
 import type { NearbyPoi, TripRouteResponse, TripStop, TripSummary } from "../../types/trip";
 import TripMap from "./TripMap";
-import type { TripStopWithCoord } from "./TripMap";
+import type { TripLocationMarker, TripStopWithCoord } from "./TripMap";
 
 const formatHour = (value: number) => {
   const rounded = Math.round(value * 10) / 10;
@@ -54,6 +54,15 @@ const getResetInfoLines = (etaHours: number) => [
 const stopMeetsEtaThreshold = (stop: TripStop, etaHours: number) => {
   const minimumEta = stop.type === "break" ? 8 : 11;
   return etaHours >= minimumEta && stop.eta_hours <= etaHours;
+};
+
+const parseCoordinate = (latValue: string, lngValue: string): [number, number] | null => {
+  const lat = Number(latValue);
+  const lng = Number(lngValue);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+    return null;
+  }
+  return [lat, lng];
 };
 
 type InfoHintProps = Readonly<{
@@ -165,6 +174,39 @@ function TripSummaryModal({
     }
   }
 
+  const locationMarkers: TripLocationMarker[] = [];
+  if (trip) {
+    const currentCoord = parseCoordinate(trip.current_location_lat, trip.current_location_lng);
+    if (currentCoord) {
+      locationMarkers.push({
+        id: "current",
+        label: "Current location",
+        detail: trip.current_location_name,
+        coord: currentCoord,
+      });
+    }
+
+    const pickupCoord = parseCoordinate(trip.pickup_location_lat, trip.pickup_location_lng);
+    if (pickupCoord) {
+      locationMarkers.push({
+        id: "pickup",
+        label: "Pickup location",
+        detail: trip.pickup_location_name,
+        coord: pickupCoord,
+      });
+    }
+
+    const dropoffCoord = parseCoordinate(trip.dropoff_location_lat, trip.dropoff_location_lng);
+    if (dropoffCoord) {
+      locationMarkers.push({
+        id: "dropoff",
+        label: "Drop-off location",
+        detail: trip.dropoff_location_name,
+        coord: dropoffCoord,
+      });
+    }
+  }
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>Trip summary</DialogTitle>
@@ -246,6 +288,7 @@ function TripSummaryModal({
             legs={legs}
             stops={visibleStopsWithCoords}
             nearbyPois={nearbyPois}
+            locations={locationMarkers}
           />
         </Stack>
       </DialogContent>
