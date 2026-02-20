@@ -39,6 +39,18 @@ export type EldLogsPanelProps = Readonly<{
   onLoadMore: () => void;
 }>;
 
+const STATUS_ROWS: { label: string; value: EldLogDay["entries"][number]["status"] }[] = [
+  { label: "OFF DUTY", value: "off_duty" },
+  { label: "SLEEPER BERTH", value: "sleeper" },
+  { label: "DRIVING", value: "driving" },
+  { label: "ON DUTY (NOT DRIVING)", value: "on_duty" },
+];
+
+const statusRowIndex = (status: EldLogDay["entries"][number]["status"]) =>
+  STATUS_ROWS.findIndex((row) => row.value === status);
+
+const clampHour = (value: number) => Math.min(24, Math.max(0, value));
+
 function EldLogsPanel({
   logs,
   selectedIndex,
@@ -71,18 +83,154 @@ function EldLogsPanel({
     setIsLogModalOpen(false);
   };
 
-  const downloadSelectedLog = () => {
+  const buildEldCanvas = () => {
+    if (!selectedLog) {
+      return null;
+    }
+
+    const width = 1400;
+    const height = 620;
+    const leftLabelWidth = 280;
+    const topOffset = 100;
+    const rowHeight = 110;
+    const gridWidth = width - leftLabelWidth - 60;
+    const gridHeight = rowHeight * STATUS_ROWS.length;
+    const gridLeft = leftLabelWidth;
+    const gridTop = topOffset;
+
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) {
+      return null;
+    }
+
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.fillStyle = "#0f172a";
+    ctx.font = "700 30px Arial";
+    ctx.fillText(`ELD Log ${selectedLog.date}`, 40, 48);
+    ctx.font = "500 16px Arial";
+    ctx.fillStyle = "#475569";
+    ctx.fillText("Status grid by day", 40, 74);
+
+    ctx.strokeStyle = "#cbd5e1";
+    ctx.lineWidth = 1;
+
+    for (let i = 0; i <= STATUS_ROWS.length; i += 1) {
+      const y = gridTop + i * rowHeight;
+      ctx.beginPath();
+      ctx.moveTo(gridLeft, y);
+      ctx.lineTo(gridLeft + gridWidth, y);
+      ctx.stroke();
+    }
+
+    for (let hour = 0; hour <= 24; hour += 1) {
+      const x = gridLeft + (hour / 24) * gridWidth;
+      ctx.beginPath();
+      ctx.moveTo(x, gridTop);
+      ctx.lineTo(x, gridTop + gridHeight);
+      ctx.stroke();
+      if (hour < 24) {
+        ctx.fillStyle = "#64748b";
+        ctx.font = "500 14px Arial";
+        ctx.fillText(String(hour), x + 4, gridTop - 12);
+      }
+    }
+
+    STATUS_ROWS.forEach((row, rowIndex) => {
+      const y = gridTop + rowIndex * rowHeight + rowHeight / 2 + 6;
+      ctx.fillStyle = "#0f172a";
+      ctx.font = "600 16px Arial";
+      ctx.fillText(row.label, 24, y);
+    });
+
+    ctx.strokeStyle = "#111827";
+    ctx.lineWidth = 4;
+    ctx.lineCap = "round";
+    for (const event of gridEvents) {
+      const row = statusRowIndex(event.status);
+      if (row === -1) {
+        continue;
+      }
+      const start = clampHour(event.start_hour);
+      const end = clampHour(event.end_hour);
+      if (end <= start) {
+        continue;
+      }
+      const x1 = gridLeft + (start / 24) * gridWidth;
+      const x2 = gridLeft + (end / 24) * gridWidth;
+      const y = gridTop + row * rowHeight + rowHeight / 2;
+      ctx.beginPath();
+      ctx.moveTo(x1, y);
+      ctx.lineTo(x2, y);
+      ctx.stroke();
+    }
+
+    return canvas;
+  };
+
+  const downloadSelectedLogAsImage = (format: "image/jpeg" | "image/webp", extension: "jpg" | "webp") => {
     if (!selectedLog) {
       return;
     }
-    const payload = JSON.stringify(selectedLog, null, 2);
-    const blob = new Blob([payload], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement("a");
-    anchor.href = url;
-    anchor.download = `eld-log-${selectedLog.date}.json`;
-    anchor.click();
-    URL.revokeObjectURL(url);
+    const canvas = buildEldCanvas();
+    if (!canvas) {
+      return;
+    }
+    canvas.toBlob(
+      (blob) => {
+        if (!blob) {
+          return;
+        }
+        const url = URL.createObjectURL(blob);
+        const anchor = document.createElement("a");
+        anchor.href = url;
+        anchor.download = `eld-log-${selectedLog.date}.${extension}`;
+        anchor.click();
+        URL.revokeObjectURL(url);
+      },
+      format,
+      0.95,
+    );
+  };
+
+  const downloadSelectedLogAsPdf = () => {
+    if (!selectedLog) {
+      return;
+    }
+    const canvas = buildEldCanvas();
+    if (!canvas) {
+      return;
+    }
+    const imageDataUrl = canvas.toDataURL("image/jpeg", 0.95);
+    const printWindow = window.open("", "_blank", "noopener,noreferrer");
+    if (!printWindow) {
+      return;
+    }
+    printWindow.document.write(`
+      <!doctype html>
+      <html>
+        <head>
+          <title>ELD Log ${selectedLog.date}</title>
+          <style>
+            body { margin: 0; padding: 16px; font-family: Arial, sans-serif; }
+            img { width: 100%; height: auto; }
+          </style>
+        </head>
+        <body>
+          <img src="${imageDataUrl}" alt="ELD Log ${selectedLog.date}" />
+          <script>
+            window.onload = function () {
+              window.print();
+            };
+          </script>
+        </body>
+      </html>
+    `);
+    printWindow.document.close();
   };
 
   return (
@@ -176,8 +324,29 @@ function EldLogsPanel({
           <Button type="button" onClick={closeLogModal}>
             Close
           </Button>
-          <Button type="button" variant="contained" onClick={downloadSelectedLog} disabled={!selectedLog}>
-            Download
+          <Button
+            type="button"
+            variant="contained"
+            onClick={downloadSelectedLogAsPdf}
+            disabled={!selectedLog}
+          >
+            PDF
+          </Button>
+          <Button
+            type="button"
+            variant="outlined"
+            onClick={() => downloadSelectedLogAsImage("image/webp", "webp")}
+            disabled={!selectedLog}
+          >
+            WEBP
+          </Button>
+          <Button
+            type="button"
+            variant="outlined"
+            onClick={() => downloadSelectedLogAsImage("image/jpeg", "jpg")}
+            disabled={!selectedLog}
+          >
+            JPG
           </Button>
         </DialogActions>
       </Dialog>

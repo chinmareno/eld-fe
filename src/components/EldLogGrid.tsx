@@ -61,7 +61,7 @@ function EldLogGrid({ events }: EldLogGridProps) {
           </div>
         ))}
 
-        <div className="pointer-events-none absolute inset-0">
+        <div className="pointer-events-none absolute inset-y-0 left-[160px] right-0">
           {events.map((event, index) => {
             const row = statusRowIndex(event.status);
             if (row === -1) {
@@ -69,8 +69,12 @@ function EldLogGrid({ events }: EldLogGridProps) {
             }
             const start = clampHour(event.start_hour);
             const end = clampHour(event.end_hour);
+            if (end <= start) {
+              return null;
+            }
             const left = (start / 24) * 100;
             const width = ((end - start) / 24) * 100;
+            const safeWidth = Math.max(0, Math.min(width, 100 - left));
             const top = row * 56 + 22;
 
             return (
@@ -78,8 +82,8 @@ function EldLogGrid({ events }: EldLogGridProps) {
                 key={`${event.status}-${index}`}
                 className="absolute h-0.5 rounded-full bg-slate-900"
                 style={{
-                  left: `calc(160px + ${left}%)`,
-                  width: `calc(${width}% )`,
+                  left: `${left}%`,
+                  width: `${safeWidth}%`,
                   top: `${top}px`,
                 }}
               />
