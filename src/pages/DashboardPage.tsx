@@ -148,6 +148,10 @@ function DashboardPage({
   const [eldStartDate, setEldStartDate] = useState("");
   const [eldEndDate, setEldEndDate] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
+  const [pendingTripPayload, setPendingTripPayload] =
+    useState<TripCreateRequest | null>(null);
+  const [summaryPreviewTrip, setSummaryPreviewTrip] =
+    useState<TripSummary | null>(null);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
   const [statusModalError, setStatusModalError] = useState("");
@@ -175,19 +179,21 @@ function DashboardPage({
     }
   }, [route?.polyline]);
 
+  const tripForSummary = summaryPreviewTrip ?? trip;
+
   const mapCenter = useMemo<[number, number]>(() => {
     if (polylineCoords[0]) {
       return polylineCoords[0];
     }
-    if (trip) {
-      const lat = Number(trip.current_location_lat);
-      const lng = Number(trip.current_location_lng);
+    if (tripForSummary) {
+      const lat = Number(tripForSummary.current_location_lat);
+      const lng = Number(tripForSummary.current_location_lng);
       if (Number.isFinite(lat) && Number.isFinite(lng)) {
         return [lat, lng];
       }
     }
     return [39.5, -98.35];
-  }, [polylineCoords, trip]);
+  }, [polylineCoords, tripForSummary]);
 
   const stopsWithCoords = useMemo(() => {
     if (!route?.stops || !route?.eta_hours || polylineCoords.length === 0) {
@@ -233,6 +239,8 @@ function DashboardPage({
         const activeTrip = activeTripResponse.trip;
         setTrip(activeTrip);
         setSummaryOpen(false);
+        setPendingTripPayload(null);
+        setSummaryPreviewTrip(null);
         setRoute(null);
         setWarnings([]);
         setErrorMessage("");
@@ -245,6 +253,8 @@ function DashboardPage({
           return;
         }
         setTrip(null);
+        setPendingTripPayload(null);
+        setSummaryPreviewTrip(null);
         setRoute(null);
         setErrorMessage(getTripErrorMessage(error));
       } finally {
@@ -429,7 +439,6 @@ function DashboardPage({
       return;
     }
 
-    setIsSubmitting(true);
     setErrorMessage("");
     setWarnings([]);
 
@@ -448,24 +457,73 @@ function DashboardPage({
       start_time: toIsoFromZonedInput(tripDraft.startTime, driverTimeZone),
     };
 
-    try {
-      const response = await tripService.createTrip(payload);
-      setTrip(response.trip);
-      const routeResponse = await tripService.getRoute(response.trip_id);
-      setRoute(routeResponse);
-      setSummaryOpen(true);
-    } catch (error) {
-      setErrorMessage(getTripErrorMessage(error));
-    } finally {
-      setIsSubmitting(false);
-    }
+    const previewTrip: TripSummary = {
+      id: "preview",
+      current_location_name: payload.current_location_name,
+      current_location_lat: payload.current_location_lat.toFixed(6),
+      current_location_lng: payload.current_location_lng.toFixed(6),
+      pickup_location_name: payload.pickup_location_name,
+      pickup_location_lat: payload.pickup_location_lat.toFixed(6),
+      pickup_location_lng: payload.pickup_location_lng.toFixed(6),
+      dropoff_location_name: payload.dropoff_location_name,
+      dropoff_location_lat: payload.dropoff_location_lat.toFixed(6),
+      dropoff_location_lng: payload.dropoff_location_lng.toFixed(6),
+      cycle_used_hours: payload.cycle_used_hours.toFixed(2),
+      current_status: payload.start_status,
+      current_status_started_at: payload.start_time,
+      route_distance_miles: null,
+      route_duration_hours: null,
+      route_polyline: null,
+      route_stops: [],
+      created_at: new Date().toISOString(),
+      completed_at: null,
+    };
+
+    setPendingTripPayload(payload);
+    setSummaryPreviewTrip(previewTrip);
+    setRoute(null);
+    setSummaryOpen(true);
   };
 
-  const handleConfirmTrip = () => {
+  const handleConfirmTrip = async () => {
+    if (isSubmitting) return;
+
+    if (pendingTripPayload) {
+      setIsSubmitting(true);
+      setErrorMessage("");
+      try {
+        const response = await tripService.createTrip(pendingTripPayload);
+        const routeResponse = await tripService.getRoute(response.trip_id);
+        setTrip(response.trip);
+        setRoute(routeResponse);
+        setSummaryOpen(false);
+        setPendingTripPayload(null);
+        setSummaryPreviewTrip(null);
+        setWarnings([]);
+      } catch (error) {
+        setSummaryOpen(false);
+        setPendingTripPayload(null);
+        setSummaryPreviewTrip(null);
+        setErrorMessage(getTripErrorMessage(error));
+      } finally {
+        setIsSubmitting(false);
+      }
+      return;
+    }
+
     if (!trip) return;
     setSummaryOpen(false);
     setWarnings([]);
     setErrorMessage("");
+  };
+
+  const handleCloseSummaryModal = () => {
+    if (isSubmitting) return;
+    setSummaryOpen(false);
+    setPendingTripPayload(null);
+    setSummaryPreviewTrip(null);
+    setRoute(null);
+    setNearbyPois([]);
   };
 
   const handleOpenStatusModal = () => {
@@ -740,13 +798,15 @@ function DashboardPage({
 
       <TripSummaryModal
         open={summaryOpen}
-        trip={trip}
+        trip={tripForSummary}
         route={route}
         mapCenter={mapCenter}
         polylineCoords={polylineCoords}
         stopsWithCoords={stopsWithCoords}
         nearbyPois={nearbyPois}
-        onClose={() => setSummaryOpen(false)}
+        isSubmitting={isSubmitting}
+        confirmLabel={pendingTripPayload ? "Create trip" : "Confirm trip"}
+        onClose={handleCloseSummaryModal}
         onConfirm={handleConfirmTrip}
       />
 

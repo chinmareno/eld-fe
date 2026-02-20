@@ -24,7 +24,7 @@ const formatHour = (value: number) => {
 const formatDriverStopInstruction = (stop: { type: "break" | "rest" | "fuel"; eta_hours: number }) => {
   const hour = formatHour(stop.eta_hours);
   if (stop.type === "break") {
-    return `Take a 30-min break before you pass ${hour} total driving hours.`;
+    return "Take a 30-min break each 8 hours of driving.";
   }
   if (stop.type === "fuel") {
     return `Plan a fuel stop around ${hour} total driving hours (every 1,000 miles).`;
@@ -47,9 +47,9 @@ const HOS_INFO_LINES = [
   "They decide when breaks and off-duty reset are required.",
 ];
 
-const getBreakInfoLines = (etaHours: number) => [
-  "You must take a 30-minute non-driving break before going past 8 driving hours.",
-  `This is shown because your estimated driving time is about ${formatHour(etaHours)} hours, which goes past 8 hours.`,
+const getBreakInfoLines = () => [
+  "You must take a 30-minute non-driving break each 8 cumulative driving hours.",
+  "This requirement repeats throughout the trip.",
 ];
 
 const getResetInfoLines = (etaHours: number) => [
@@ -150,6 +150,8 @@ export type TripSummaryModalProps = Readonly<{
   polylineCoords: [number, number][];
   stopsWithCoords: TripStopWithCoord[];
   nearbyPois: NearbyPoi[];
+  isSubmitting?: boolean;
+  confirmLabel?: string;
   onClose: () => void;
   onConfirm: () => void;
 }>;
@@ -162,6 +164,8 @@ function TripSummaryModal({
   polylineCoords,
   stopsWithCoords,
   nearbyPois,
+  isSubmitting = false,
+  confirmLabel = "Confirm trip",
   onClose,
   onConfirm,
 }: TripSummaryModalProps) {
@@ -175,6 +179,17 @@ function TripSummaryModal({
   const visibleStops = hasEtaHours
     ? (route?.stops ?? []).filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
     : [];
+  const hosPlanStops = visibleStops.reduce<TripStop[]>((acc, stop) => {
+    if (stop.type !== "break") {
+      acc.push(stop);
+      return acc;
+    }
+
+    if (!acc.some((item) => item.type === "break")) {
+      acc.push(stop);
+    }
+    return acc;
+  }, []);
   const visibleStopsWithCoords = hasEtaHours
     ? stopsWithCoords.filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
     : [];
@@ -297,8 +312,8 @@ function TripSummaryModal({
               <Typography variant="subtitle1">HOS break plan</Typography>
               <InfoHint ariaLabel="What HOS means" title="HOS Meaning" lines={HOS_INFO_LINES} />
             </Stack>
-            {visibleStops.length ? (
-              visibleStops.map((stop, index) => (
+            {hosPlanStops.length ? (
+              hosPlanStops.map((stop, index) => (
                 <Stack
                   key={`${stop.type}-${index}`}
                   direction="row"
@@ -329,7 +344,7 @@ function TripSummaryModal({
                           : "10-hour off-duty reset compliance info"
                       }
                       title={stop.type === "break" ? "30-Minute Break Rule" : "10-Hour Off-Duty Rule"}
-                      lines={stop.type === "break" ? getBreakInfoLines(etaHours) : getResetInfoLines(etaHours)}
+                      lines={stop.type === "break" ? getBreakInfoLines() : getResetInfoLines(etaHours)}
                     />
                   )}
                 </Stack>
@@ -352,9 +367,9 @@ function TripSummaryModal({
         </Stack>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant="contained" onClick={onConfirm}>
-          Confirm trip
+        <Button onClick={onClose} disabled={isSubmitting}>Cancel</Button>
+        <Button variant="contained" onClick={onConfirm} disabled={isSubmitting}>
+          {isSubmitting ? "Creating..." : confirmLabel}
         </Button>
       </DialogActions>
     </Dialog>
