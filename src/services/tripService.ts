@@ -3,7 +3,6 @@ import type {
   ActiveTripResponse,
   CompletedEldLogsPageResponse,
   EldLogsResponse,
-  LatestCompletedEldLogsResponse,
   NearbyPoiResponse,
   StatusEventCreateRequest,
   StatusEventCreateResponse,
@@ -33,9 +32,6 @@ const completeTrip = (tripId: string, payload: TripCompleteRequest) =>
 
 const getEldLogs = (tripId: string) =>
   apiFetch.get<EldLogsResponse>(`/trips/${tripId}/eld-logs/`);
-
-const getLatestCompletedEldLogs = () =>
-  apiFetch.get<LatestCompletedEldLogsResponse>("/trips/completed/latest/eld-logs/");
 
 type CompletedEldLogsParams = {
   cursor?: string | null;
@@ -88,7 +84,6 @@ const tripService = {
   addStatusEvent,
   completeTrip,
   getEldLogs,
-  getLatestCompletedEldLogs,
   getCompletedEldLogs,
   getNearbyPois,
 };

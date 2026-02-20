@@ -123,11 +123,6 @@ export type EldLogsResponse = {
   logs: EldLogDay[];
 };
 
-export type LatestCompletedEldLogsResponse = {
-  trip: TripSummary | null;
-  logs: EldLogDay[];
-};
-
 export type CompletedEldLogsPageResponse = {
   logs: EldLogDay[];
   has_more: boolean;
