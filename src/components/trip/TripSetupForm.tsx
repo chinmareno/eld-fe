@@ -34,6 +34,7 @@ export type TripSetupFormProps = Readonly<{
   onSelectCurrent: () => void;
   onSelectPickup: () => void;
   onSelectDropoff: () => void;
+  onUseCurrentStartTime: () => void;
   onChange: (field: keyof TripSetupFormState, value: string) => void;
   onSubmit: (event: FormEvent<HTMLFormElement>) => void;
 }>;
@@ -50,6 +51,7 @@ function TripSetupForm({
   onSelectCurrent,
   onSelectPickup,
   onSelectDropoff,
+  onUseCurrentStartTime,
   onChange,
   onSubmit,
 }: TripSetupFormProps) {
@@ -132,6 +134,9 @@ function TripSetupForm({
               fullWidth
               required
             />
+            <Button type="button" variant="text" onClick={onUseCurrentStartTime}>
+              Use current time
+            </Button>
           </Stack>
 
           <Button

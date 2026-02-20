@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import ActiveTripPanel from "../components/trip/ActiveTripPanel";
+import CompleteTripModal from "../components/trip/CompleteTripModal";
 import EldLogsPanel from "../components/trip/EldLogsPanel";
 import StatusChangeModal from "../components/trip/StatusChangeModal";
 import type { StatusChangeFormState } from "../components/trip/StatusChangeModal";
@@ -63,13 +64,36 @@ const buildGridEvents = (logDay: EldLogDay | null, timeZone: string) => {
 
 const toCoordinate = (value: number) => Number(value.toFixed(6));
 
+const getDefaultEventTime = (
+  timeZone: string,
+  minExclusiveIso: string | null,
+) => {
+  const now = new Date();
+  if (!minExclusiveIso) {
+    return getTimeInputValue(timeZone, now);
+  }
+
+  const minExclusiveMillis = new Date(minExclusiveIso).getTime();
+  if (!Number.isFinite(minExclusiveMillis)) {
+    return getTimeInputValue(timeZone, now);
+  }
+
+  const minAllowed = minExclusiveMillis + 60_000;
+  const nextDate = new Date(Math.max(now.getTime(), minAllowed));
+  return getTimeInputValue(timeZone, nextDate);
+};
+
 type DashboardPageProps = {
   user: User;
   tripDraft: TripDraft;
   onTripDraftChange: (draft: TripDraft) => void;
 };
 
-function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProps) {
+function DashboardPage({
+  user,
+  tripDraft,
+  onTripDraftChange,
+}: DashboardPageProps) {
   const driverTimeZone = user.home_terminal_tz ?? "America/New_York";
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -86,13 +110,20 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   const [errorMessage, setErrorMessage] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [completeModalOpen, setCompleteModalOpen] = useState(false);
+  const [statusModalError, setStatusModalError] = useState("");
+  const [completeModalError, setCompleteModalError] = useState("");
   const [statusForm, setStatusForm] = useState<StatusChangeFormState>({
     status: "driving",
     effectiveAt: getTimeInputValue(driverTimeZone),
   });
-  const [completeTime, setCompleteTime] = useState(getTimeInputValue(driverTimeZone));
+  const [completeTime, setCompleteTime] = useState(
+    getTimeInputValue(driverTimeZone),
+  );
   const isLocationComplete = Boolean(
-    tripDraft.currentLocation && tripDraft.pickupLocation && tripDraft.dropoffLocation,
+    tripDraft.currentLocation &&
+    tripDraft.pickupLocation &&
+    tripDraft.dropoffLocation,
   );
 
   const polylineCoords = useMemo(() => {
@@ -157,6 +188,10 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
         setRoute(null);
         setWarnings([]);
         setErrorMessage("");
+        setStatusModalError("");
+        setCompleteModalError("");
+        setStatusModalOpen(false);
+        setCompleteModalOpen(false);
 
         if (!activeTrip) {
           setLogs([]);
@@ -245,7 +280,10 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     };
   }, [summaryOpen, stopsWithCoords]);
 
-  const handleTripFormChange = (field: keyof TripSetupFormState, value: string) => {
+  const handleTripFormChange = (
+    field: keyof TripSetupFormState,
+    value: string,
+  ) => {
     if (field === "startStatus") {
       onTripDraftChange({ ...tripDraft, startStatus: value as TripStatus });
       return;
@@ -253,21 +291,55 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     onTripDraftChange({ ...tripDraft, [field]: value });
   };
 
-  const handleStatusFormChange = (field: keyof StatusChangeFormState, value: string) => {
+  const handleStatusFormChange = (
+    field: keyof StatusChangeFormState,
+    value: string,
+  ) => {
     setStatusForm((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleUseCurrentStartTime = () => {
+    onTripDraftChange({
+      ...tripDraft,
+      startTime: getTimeInputValue(driverTimeZone),
+    });
+  };
+
+  const handleUseCurrentEffectiveTime = () => {
+    setStatusForm((prev) => ({
+      ...prev,
+      effectiveAt: getDefaultEventTime(
+        driverTimeZone,
+        trip?.current_status_started_at ?? null,
+      ),
+    }));
+  };
+
+  const handleUseCurrentCompleteTime = () => {
+    setCompleteTime(
+      getDefaultEventTime(driverTimeZone, trip?.current_status_started_at ?? null),
+    );
   };
 
   const handleCreateTrip = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isSubmitting) return;
 
-    if (!tripDraft.currentLocation || !tripDraft.pickupLocation || !tripDraft.dropoffLocation) {
+    if (
+      !tripDraft.currentLocation ||
+      !tripDraft.pickupLocation ||
+      !tripDraft.dropoffLocation
+    ) {
       setErrorMessage("Please select current, pickup, and dropoff locations.");
       return;
     }
 
     const cycleUsedHours = Number(tripDraft.cycleUsedHours);
-    if (!Number.isFinite(cycleUsedHours) || cycleUsedHours <= 0 || cycleUsedHours > 70) {
+    if (
+      !Number.isFinite(cycleUsedHours) ||
+      cycleUsedHours <= 0 ||
+      cycleUsedHours > 70
+    ) {
       setErrorMessage("Cycle used hours must be greater than 0 and up to 70.");
       return;
     }
@@ -315,23 +387,55 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   };
 
   const handleOpenStatusModal = () => {
+    if (!trip) return;
+    setErrorMessage("");
+    setStatusModalError("");
     setStatusModalOpen(true);
     setStatusForm({
-      status: "driving",
-      effectiveAt: getTimeInputValue(driverTimeZone),
+      status: trip.current_status ?? "driving",
+      effectiveAt: getDefaultEventTime(
+        driverTimeZone,
+        trip.current_status_started_at,
+      ),
     });
+  };
+
+  const handleCloseStatusModal = () => {
+    if (isSubmitting) return;
+    setStatusModalOpen(false);
+    setStatusModalError("");
+  };
+
+  const handleOpenCompleteModal = () => {
+    if (!trip) return;
+    setErrorMessage("");
+    setCompleteModalError("");
+    setCompleteTime(
+      getDefaultEventTime(driverTimeZone, trip.current_status_started_at),
+    );
+    setCompleteModalOpen(true);
+  };
+
+  const handleCloseCompleteModal = () => {
+    if (isSubmitting) return;
+    setCompleteModalOpen(false);
+    setCompleteModalError("");
   };
 
   const handleStatusChange = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!trip) return;
+    if (!trip || isSubmitting) return;
+    if (trip.current_status === statusForm.status) return;
 
     setIsSubmitting(true);
-    setErrorMessage("");
+    setStatusModalError("");
     try {
       const response = await tripService.addStatusEvent(trip.id, {
         status: statusForm.status,
-        effective_at: toIsoFromZonedInput(statusForm.effectiveAt, driverTimeZone),
+        effective_at: toIsoFromZonedInput(
+          statusForm.effectiveAt,
+          driverTimeZone,
+        ),
       });
       setTrip(response.trip);
       setWarnings(response.warnings ?? []);
@@ -339,32 +443,64 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
       setLogs(logsResponse.logs);
       setSelectedLogIndex(0);
       setStatusModalOpen(false);
+      setStatusModalError("");
     } catch (error) {
-      setErrorMessage(getTripErrorMessage(error));
+      const message = getTripErrorMessage(error);
+      setStatusModalError(message);
+      setErrorMessage(message);
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const handleCompleteTrip = async () => {
-    if (!trip) return;
+  const handleCompleteTrip = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!trip || isSubmitting) return;
+
     setIsSubmitting(true);
-    setErrorMessage("");
+    setCompleteModalError("");
     try {
-      const tripId = trip.id;
-      await tripService.completeTrip(tripId, {
+      const completedTripId = trip.id;
+      await tripService.completeTrip(completedTripId, {
         effective_at: toIsoFromZonedInput(completeTime, driverTimeZone),
       });
-      const logsResponse = await tripService.getEldLogs(tripId);
-      setLogs(logsResponse.logs);
-      setSelectedLogIndex(0);
-      setTrip(null);
+
+      let completedTripLogs: EldLogDay[] = [];
+      try {
+        const completedLogsResponse = await tripService.getEldLogs(completedTripId);
+        completedTripLogs = completedLogsResponse.logs;
+      } catch (logsError) {
+        console.error(logsError);
+      }
+
+      const activeTripResponse = await tripService.getActiveTrip();
+      const nextActiveTrip = activeTripResponse.trip;
+
+      setTrip(nextActiveTrip);
       setRoute(null);
       setWarnings([]);
       setNearbyPois([]);
       setSummaryOpen(false);
+      setCompleteModalOpen(false);
+
+      if (nextActiveTrip) {
+        try {
+          const logsResponse = await tripService.getEldLogs(nextActiveTrip.id);
+          setLogs(logsResponse.logs);
+          setSelectedLogIndex(0);
+        } catch (logError) {
+          console.error(logError);
+          setLogs([]);
+          setSelectedLogIndex(0);
+        }
+      } else {
+        setLogs(completedTripLogs);
+        setSelectedLogIndex(0);
+      }
     } catch (error) {
-      setErrorMessage(getTripErrorMessage(error));
+      const message = getTripErrorMessage(error);
+      setCompleteModalError(message);
+      setErrorMessage(message);
     } finally {
       setIsSubmitting(false);
     }
@@ -378,6 +514,12 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   const statusStartedAt = trip?.current_status_started_at
     ? formatInputInTimeZone(trip.current_status_started_at, driverTimeZone)
     : null;
+  const isStatusUnchanged = trip?.current_status === statusForm.status;
+  const statusHelperText = isStatusUnchanged
+    ? "Choose a different status before saving."
+    : `Current: ${formatStatusLabel(trip?.current_status ?? null)}`;
+  const isStatusSubmitDisabled =
+    isSubmitting || !statusForm.effectiveAt || isStatusUnchanged;
 
   const goToLocation = (type: "current" | "pickup" | "dropoff") => {
     navigate(`/trip/location/${type}`);
@@ -389,9 +531,12 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
         <Card>
           <CardContent>
             <Stack spacing={2}>
-              <Typography variant="h4">Welcome, {user.driver_name ?? user.username}</Typography>
+              <Typography variant="h4">
+                Welcome, {user.driver_name ?? user.username}
+              </Typography>
               <Typography variant="body1" color="text.secondary">
-                Plan a trip, review the route, and log duty statuses for your ELD sheet.
+                Plan a trip, review the route, and log duty statuses for your
+                ELD sheet.
               </Typography>
               <Typography variant="caption" color="text.secondary">
                 Times shown in {driverTimeZone}.
@@ -417,9 +562,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
               statusLabel={formatStatusLabel}
               statusStartedAt={statusStartedAt}
               onChangeStatus={handleOpenStatusModal}
-              completeTime={completeTime}
-              onCompleteTimeChange={setCompleteTime}
-              onCompleteTrip={handleCompleteTrip}
+              onOpenCompleteTrip={handleOpenCompleteModal}
               isSubmitting={isSubmitting}
             />
           ) : (
@@ -435,12 +578,19 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
               isLocationComplete={isLocationComplete}
               onChange={handleTripFormChange}
               onSubmit={handleCreateTrip}
-              currentLocationName={tripDraft.currentLocation?.addressName ?? "Not set"}
-              pickupLocationName={tripDraft.pickupLocation?.addressName ?? "Not set"}
-              dropoffLocationName={tripDraft.dropoffLocation?.addressName ?? "Not set"}
+              currentLocationName={
+                tripDraft.currentLocation?.addressName ?? "Not set"
+              }
+              pickupLocationName={
+                tripDraft.pickupLocation?.addressName ?? "Not set"
+              }
+              dropoffLocationName={
+                tripDraft.dropoffLocation?.addressName ?? "Not set"
+              }
               onSelectCurrent={() => goToLocation("current")}
               onSelectPickup={() => goToLocation("pickup")}
               onSelectDropoff={() => goToLocation("dropoff")}
+              onUseCurrentStartTime={handleUseCurrentStartTime}
             />
           )
         ) : (
@@ -471,9 +621,26 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
         statusOptions={STATUS_OPTIONS}
         value={statusForm}
         isSubmitting={isSubmitting}
+        isSubmitDisabled={isStatusSubmitDisabled}
+        timeZone={driverTimeZone}
+        errorMessage={statusModalError}
+        statusHelperText={statusHelperText}
         onChange={handleStatusFormChange}
-        onClose={() => setStatusModalOpen(false)}
+        onUseCurrentEffectiveTime={handleUseCurrentEffectiveTime}
+        onClose={handleCloseStatusModal}
         onSubmit={handleStatusChange}
+      />
+
+      <CompleteTripModal
+        open={completeModalOpen}
+        value={completeTime}
+        isSubmitting={isSubmitting}
+        timeZone={driverTimeZone}
+        errorMessage={completeModalError}
+        onChange={setCompleteTime}
+        onUseCurrentTime={handleUseCurrentCompleteTime}
+        onClose={handleCloseCompleteModal}
+        onSubmit={handleCompleteTrip}
       />
     </Container>
   );

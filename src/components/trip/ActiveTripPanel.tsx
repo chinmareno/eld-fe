@@ -5,7 +5,6 @@ import {
   CardContent,
   Divider,
   Stack,
-  TextField,
   Typography,
 } from "@mui/material";
 import type { TripStatus, TripSummary } from "../../types/trip";
@@ -17,9 +16,7 @@ export type ActiveTripPanelProps = Readonly<{
   statusLabel: (status: TripStatus | null) => string;
   statusStartedAt: string | null;
   onChangeStatus: () => void;
-  completeTime: string;
-  onCompleteTimeChange: (value: string) => void;
-  onCompleteTrip: () => void;
+  onOpenCompleteTrip: () => void;
   isSubmitting: boolean;
 }>;
 
@@ -30,9 +27,7 @@ function ActiveTripPanel({
   statusLabel,
   statusStartedAt,
   onChangeStatus,
-  completeTime,
-  onCompleteTimeChange,
-  onCompleteTrip,
+  onOpenCompleteTrip,
   isSubmitting,
 }: ActiveTripPanelProps) {
   return (
@@ -64,20 +59,13 @@ function ActiveTripPanel({
           ) : null}
 
           <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
-            <Button variant="contained" onClick={onChangeStatus}>
+            <Button variant="contained" onClick={onChangeStatus} disabled={isSubmitting}>
               Change status
             </Button>
-            <TextField
-              label="Complete trip at"
-              type="datetime-local"
-              value={completeTime}
-              onChange={(event) => onCompleteTimeChange(event.target.value)}
-              InputLabelProps={{ shrink: true }}
-            />
             <Button
               variant="outlined"
               color="primary"
-              onClick={onCompleteTrip}
+              onClick={onOpenCompleteTrip}
               disabled={isSubmitting}
             >
               Complete trip
