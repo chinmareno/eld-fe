@@ -32,6 +32,20 @@ function TripSummaryModal({
   onClose,
   onConfirm,
 }: TripSummaryModalProps) {
+  const parseCoord = (value: string) => Number(value);
+  const legs: [number, number][][] = trip
+    ? [
+        [
+          [parseCoord(trip.current_location_lat), parseCoord(trip.current_location_lng)] as [number, number],
+          [parseCoord(trip.pickup_location_lat), parseCoord(trip.pickup_location_lng)] as [number, number],
+        ],
+        [
+          [parseCoord(trip.pickup_location_lat), parseCoord(trip.pickup_location_lng)] as [number, number],
+          [parseCoord(trip.dropoff_location_lat), parseCoord(trip.dropoff_location_lng)] as [number, number],
+        ],
+      ].filter((leg) => leg.every((coord) => Number.isFinite(coord[0]) && Number.isFinite(coord[1])))
+    : [];
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
       <DialogTitle>Trip summary</DialogTitle>
@@ -63,7 +77,7 @@ function TripSummaryModal({
             </Typography>
           )}
 
-          <TripMap center={mapCenter} polyline={polylineCoords} stops={stopsWithCoords} />
+          <TripMap center={mapCenter} polyline={polylineCoords} legs={legs} stops={stopsWithCoords} />
         </Stack>
       </DialogContent>
       <DialogActions>

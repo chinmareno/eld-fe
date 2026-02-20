@@ -100,7 +100,19 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     }
   }, [route?.polyline]);
 
-  const mapCenter = polylineCoords[0] ?? [39.5, -98.35];
+  const mapCenter = useMemo<[number, number]>(() => {
+    if (polylineCoords[0]) {
+      return polylineCoords[0];
+    }
+    if (trip) {
+      const lat = Number(trip.current_location_lat);
+      const lng = Number(trip.current_location_lng);
+      if (Number.isFinite(lat) && Number.isFinite(lng)) {
+        return [lat, lng];
+      }
+    }
+    return [39.5, -98.35];
+  }, [polylineCoords, trip]);
 
   const stopsWithCoords = useMemo(() => {
     if (!route?.stops || !route?.eta_hours || polylineCoords.length === 0) {

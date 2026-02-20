@@ -8,6 +8,7 @@ export type TripStopWithCoord = TripStop & { coord: [number, number] };
 export type TripMapProps = Readonly<{
   center: [number, number];
   polyline: [number, number][];
+  legs: [number, number][][];
   stops: TripStopWithCoord[];
 }>;
 
@@ -18,7 +19,7 @@ L.Icon.Default.mergeOptions({
   shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
 });
 
-function TripMap({ center, polyline, stops }: TripMapProps) {
+function TripMap({ center, polyline, legs, stops }: TripMapProps) {
   return (
     <Box sx={{ height: 360, borderRadius: 2, overflow: "hidden" }}>
       <MapContainer center={center} zoom={6} style={{ height: "100%", width: "100%" }}>
@@ -26,7 +27,17 @@ function TripMap({ center, polyline, stops }: TripMapProps) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="&copy; OpenStreetMap contributors"
         />
-        {polyline.length ? <Polyline positions={polyline} /> : null}
+        {polyline.length ? <Polyline positions={polyline} pathOptions={{ color: "#90CAF9", weight: 3 }} /> : null}
+        {legs.map((leg, index) => (
+          <Polyline
+            key={`leg-${index}`}
+            positions={leg}
+            pathOptions={{
+              color: index === 0 ? "#1976D2" : "#2E7D32",
+              weight: 5,
+            }}
+          />
+        ))}
         {stops.map((stop, index) => (
           <Marker key={`${stop.type}-${index}`} position={stop.coord}>
             <Popup>
