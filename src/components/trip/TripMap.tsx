@@ -34,16 +34,6 @@ export type TripMapProps = Readonly<{
 
 const DEFAULT_ZOOM = 6;
 
-const stopMarkerIcon = L.icon({
-  iconRetinaUrl: markerIcon2x,
-  iconUrl: markerIcon,
-  shadowUrl: markerShadow,
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
-  popupAnchor: [1, -34],
-  shadowSize: [41, 41],
-});
-
 const createLocationIcon = (text: string, color: string) =>
   L.divIcon({
     className: "trip-location-marker",
@@ -57,6 +47,31 @@ const locationMarkerIcons: Record<TripLocationMarker["id"], L.DivIcon> = {
   current: createLocationIcon("C", "#1565C0"),
   pickup: createLocationIcon("P", "#EF6C00"),
   dropoff: createLocationIcon("D", "#2E7D32"),
+};
+
+const createStopIcon = (text: string, color: string) =>
+  L.divIcon({
+    className: "trip-stop-marker",
+    html: `<span style="display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:999px;background:${color};color:#ffffff;font-weight:700;font-size:11px;border:2px solid #ffffff;box-shadow:0 1px 4px rgba(0,0,0,0.35);">${text}</span>`,
+    iconSize: [26, 26],
+    iconAnchor: [13, 13],
+    popupAnchor: [0, -12],
+  });
+
+const fallbackStopMarkerIcon = L.icon({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
+});
+
+const stopMarkerIcons: Partial<Record<TripStop["type"], L.DivIcon>> = {
+  fuel: createStopIcon("F", "#E53935"),
+  break: createStopIcon("B", "#1976D2"),
+  rest: createStopIcon("R", "#6A1B9A"),
 };
 
 const getPoiColor = (category: NearbyPoi["category"]) => {
@@ -128,10 +143,17 @@ function TripMap({ center, polyline, legs, stops, nearbyPois, locations }: TripM
           </Marker>
         ))}
         {stops.map((stop, index) => (
-          <Marker key={`${stop.type}-${index}`} position={stop.coord} icon={stopMarkerIcon}>
+          <Marker
+            key={`${stop.type}-${index}`}
+            position={stop.coord}
+            icon={stopMarkerIcons[stop.type] ?? fallbackStopMarkerIcon}
+          >
             <Popup>
               <strong>{stop.label}</strong>
-              <br />ETA: {stop.eta_hours}h
+              <br />
+              ETA: {stop.eta_hours}h
+              <br />
+              Duration: {stop.duration_hours}h
             </Popup>
           </Marker>
         ))}
@@ -248,8 +270,62 @@ function TripMap({ center, polyline, legs, stops, nearbyPois, locations }: TripM
             <Typography variant="caption">Drop-off location</Typography>
           </Stack>
           <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Box
+              sx={{
+                width: 18,
+                height: 18,
+                borderRadius: "50%",
+                bgcolor: "#E53935",
+                color: "#fff",
+                fontSize: "10px",
+                fontWeight: 700,
+                lineHeight: "18px",
+                textAlign: "center",
+              }}
+            >
+              F
+            </Box>
+            <Typography variant="caption">Planned fuel stop (every 1,000 mi)</Typography>
+          </Stack>
+          <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Box
+              sx={{
+                width: 18,
+                height: 18,
+                borderRadius: "50%",
+                bgcolor: "#1976D2",
+                color: "#fff",
+                fontSize: "10px",
+                fontWeight: 700,
+                lineHeight: "18px",
+                textAlign: "center",
+              }}
+            >
+              B
+            </Box>
+            <Typography variant="caption">Planned break</Typography>
+          </Stack>
+          <Stack direction="row" alignItems="center" spacing={0.75}>
+            <Box
+              sx={{
+                width: 18,
+                height: 18,
+                borderRadius: "50%",
+                bgcolor: "#6A1B9A",
+                color: "#fff",
+                fontSize: "10px",
+                fontWeight: 700,
+                lineHeight: "18px",
+                textAlign: "center",
+              }}
+            >
+              R
+            </Box>
+            <Typography variant="caption">Planned off-duty reset</Typography>
+          </Stack>
+          <Stack direction="row" alignItems="center" spacing={0.75}>
             <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: "#E53935" }} />
-            <Typography variant="caption">Fuel</Typography>
+            <Typography variant="caption">Nearby fuel POI</Typography>
           </Stack>
           <Stack direction="row" alignItems="center" spacing={0.75}>
             <Box sx={{ width: 10, height: 10, borderRadius: "50%", bgcolor: "#FB8C00" }} />

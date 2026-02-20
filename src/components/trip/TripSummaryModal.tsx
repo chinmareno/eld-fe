@@ -21,18 +21,24 @@ const formatHour = (value: number) => {
   return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
 };
 
-const formatDriverStopInstruction = (stop: { type: "break" | "rest"; eta_hours: number }) => {
+const formatDriverStopInstruction = (stop: { type: "break" | "rest" | "fuel"; eta_hours: number }) => {
   const hour = formatHour(stop.eta_hours);
   if (stop.type === "break") {
     return `Take a 30-min break before you pass ${hour} total driving hours.`;
+  }
+  if (stop.type === "fuel") {
+    return `Plan a fuel stop around ${hour} total driving hours (every 1,000 miles).`;
+  }
+  if (stop.eta_hours >= 70) {
+    return `Take a 10-hour cycle reset around ${hour} total driving hours (70-hour cycle).`;
   }
   return `Start a 10-hour off-duty reset after about ${hour} total driving hours.`;
 };
 
 const ETA_INFO_LINES = [
   "ETA includes driving time plus extra planning buffer.",
-  "We add up to 30 minutes each for fueling, pickup, and drop-off.",
-  "This gives a safer over-estimate so your plan is less likely to be late.",
+  "We add 1 hour total for pickup and drop-off handling.",
+  "Fuel stops are planned every 1,000 miles and estimated at 30 minutes each.",
 ];
 
 const HOS_INFO_LINES = [
@@ -51,7 +57,21 @@ const getResetInfoLines = (etaHours: number) => [
   `This is shown because your estimated driving time is about ${formatHour(etaHours)} hours, which goes past 11 hours.`,
 ];
 
+const getCycleResetInfoLines = (etaHours: number) => [
+  "When approaching the 70-hour / 8-day cycle limit, plan a 10-hour reset.",
+  `This is shown because your estimated driving time is about ${formatHour(etaHours)} hours, which reaches the cycle threshold.`,
+];
+
+const getFuelInfoLines = (etaHours: number) => [
+  "Fuel stops are planned at least every 1,000 miles.",
+  "Each planned fuel stop is estimated as 30 minutes.",
+  `This stop appears on a route with an ETA of about ${formatHour(etaHours)} hours.`,
+];
+
 const stopMeetsEtaThreshold = (stop: TripStop, etaHours: number) => {
+  if (stop.type === "fuel") {
+    return stop.eta_hours <= etaHours;
+  }
   const minimumEta = stop.type === "break" ? 8 : 11;
   return etaHours >= minimumEta && stop.eta_hours <= etaHours;
 };
@@ -289,15 +309,29 @@ function TripSummaryModal({
                   <Typography variant="body2" color="text.secondary">
                     {formatDriverStopInstruction(stop)}
                   </Typography>
-                  <InfoHint
-                    ariaLabel={
-                      stop.type === "break"
-                        ? "30-minute break compliance info"
-                        : "10-hour off-duty reset compliance info"
-                    }
-                    title={stop.type === "break" ? "30-Minute Break Rule" : "10-Hour Off-Duty Rule"}
-                    lines={stop.type === "break" ? getBreakInfoLines(etaHours) : getResetInfoLines(etaHours)}
-                  />
+                  {stop.type === "fuel" ? (
+                    <InfoHint
+                      ariaLabel="Fuel stop planning info"
+                      title="Fuel Stop Plan"
+                      lines={getFuelInfoLines(etaHours)}
+                    />
+                  ) : stop.type === "rest" && stop.eta_hours >= 70 ? (
+                    <InfoHint
+                      ariaLabel="70-hour cycle reset compliance info"
+                      title="70-Hour Cycle Reset Rule"
+                      lines={getCycleResetInfoLines(etaHours)}
+                    />
+                  ) : (
+                    <InfoHint
+                      ariaLabel={
+                        stop.type === "break"
+                          ? "30-minute break compliance info"
+                          : "10-hour off-duty reset compliance info"
+                      }
+                      title={stop.type === "break" ? "30-Minute Break Rule" : "10-Hour Off-Duty Rule"}
+                      lines={stop.type === "break" ? getBreakInfoLines(etaHours) : getResetInfoLines(etaHours)}
+                    />
+                  )}
                 </Stack>
               ))
             ) : (

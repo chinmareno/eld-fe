@@ -5,7 +5,7 @@ export type TripStatus =
   | "on_duty";
 
 export type TripStop = {
-  type: "break" | "rest";
+  type: "break" | "rest" | "fuel";
   eta_hours: number;
   duration_hours: number;
   label: string;
