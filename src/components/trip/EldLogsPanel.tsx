@@ -50,6 +50,12 @@ const statusRowIndex = (status: EldLogDay["entries"][number]["status"]) =>
   STATUS_ROWS.findIndex((row) => row.value === status);
 
 const clampHour = (value: number) => Math.min(24, Math.max(0, value));
+const formatDuration = (durationHours: number) => {
+  const totalMinutes = Math.max(0, Math.round(durationHours * 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
+};
 
 function EldLogsPanel({
   logs,
@@ -88,15 +94,25 @@ function EldLogsPanel({
       return null;
     }
 
-    const width = 1400;
-    const height = 620;
-    const leftLabelWidth = 280;
-    const topOffset = 100;
-    const rowHeight = 110;
-    const gridWidth = width - leftLabelWidth - 60;
+    const width = 1680;
+    const leftColumnWidth = 240;
+    const rightTotalsWidth = 130;
+    const chartLeft = 26;
+    const chartTop = 102;
+    const rowHeight = 96;
+    const gridLeft = chartLeft + leftColumnWidth;
+    const gridWidth = width - chartLeft - leftColumnWidth - rightTotalsWidth - 36;
     const gridHeight = rowHeight * STATUS_ROWS.length;
-    const gridLeft = leftLabelWidth;
-    const gridTop = topOffset;
+    const gridTop = chartTop;
+    const totalsLeft = gridLeft + gridWidth;
+    const totalsRight = totalsLeft + rightTotalsWidth;
+    const remarksScaleTop = gridTop + gridHeight + 26;
+    const remarksScaleHeight = 36;
+    const remarksBodyTop = remarksScaleTop + remarksScaleHeight;
+    const remarksBodyHeight = 168;
+    const height = remarksBodyTop + remarksBodyHeight + 36;
+    const quarterSegments = 96;
+    const segmentTolerance = 0.05;
 
     const canvas = document.createElement("canvas");
     canvas.width = width;
@@ -109,70 +125,225 @@ function EldLogsPanel({
     ctx.fillStyle = "#ffffff";
     ctx.fillRect(0, 0, width, height);
 
-    ctx.fillStyle = "#0f172a";
-    ctx.font = "700 30px Arial";
-    ctx.fillText(`ELD Log ${selectedLog.date}`, 40, 48);
-    ctx.font = "500 16px Arial";
-    ctx.fillStyle = "#475569";
-    ctx.fillText("Status grid by day", 40, 74);
+    const rowBackgrounds = ["#ffffff", "#ffffff", "#ffffff", "#ffffff"];
+    const totalsByStatus: Record<EldLogDay["entries"][number]["status"], number> = {
+      off_duty: 0,
+      sleeper: 0,
+      driving: 0,
+      on_duty: 0,
+    };
 
-    ctx.strokeStyle = "#cbd5e1";
-    ctx.lineWidth = 1;
+    const normalizedSegments = gridEvents
+      .map((event) => {
+        const row = statusRowIndex(event.status);
+        if (row === -1) {
+          return null;
+        }
 
-    for (let i = 0; i <= STATUS_ROWS.length; i += 1) {
+        const start = clampHour(event.start_hour);
+        let end = clampHour(event.end_hour);
+        if (end <= start && end <= 0.001 && start > 0) {
+          end = 24;
+        }
+        if (end <= start) {
+          return null;
+        }
+
+        return {
+          row,
+          status: event.status,
+          start,
+          end,
+        };
+      })
+      .filter(
+        (
+          segment,
+        ): segment is {
+          row: number;
+          status: EldLogDay["entries"][number]["status"];
+          start: number;
+          end: number;
+        } => segment !== null,
+      )
+      .sort((a, b) => a.start - b.start || a.end - b.end);
+
+    for (const segment of normalizedSegments) {
+      totalsByStatus[segment.status] += segment.end - segment.start;
+    }
+
+    STATUS_ROWS.forEach((_row, rowIndex) => {
+      const y = gridTop + rowIndex * rowHeight;
+      const fill = rowBackgrounds[rowIndex] ?? "#f8fafc";
+      ctx.fillStyle = fill;
+      ctx.fillRect(chartLeft, y, leftColumnWidth, rowHeight);
+      ctx.fillRect(gridLeft, y, gridWidth, rowHeight);
+      ctx.fillRect(totalsLeft, y, rightTotalsWidth, rowHeight);
+    });
+
+    const drawBoundaryTicks = (boundaryY: number, isBottomBoundary: boolean) => {
+      for (let quarter = 0; quarter <= quarterSegments; quarter += 1) {
+        const x = gridLeft + (quarter / quarterSegments) * gridWidth;
+        const tickHeight = quarter % 4 === 0 ? 18 : quarter % 2 === 0 ? 12 : 8;
+        if (quarter % 4 === 0) {
+          ctx.strokeStyle = "#111111";
+          ctx.lineWidth = 1.8;
+        } else if (quarter % 2 === 0) {
+          ctx.strokeStyle = "#111111";
+          ctx.lineWidth = 1.4;
+        } else {
+          ctx.strokeStyle = "#111111";
+          ctx.lineWidth = 1;
+        }
+        const yStart = isBottomBoundary ? boundaryY - tickHeight : boundaryY;
+        const yEnd = isBottomBoundary ? boundaryY : boundaryY + tickHeight;
+        ctx.beginPath();
+        ctx.moveTo(x, yStart);
+        ctx.lineTo(x, yEnd);
+        ctx.stroke();
+      }
+    };
+
+    for (let boundaryIndex = 0; boundaryIndex <= STATUS_ROWS.length; boundaryIndex += 1) {
+      const y = gridTop + boundaryIndex * rowHeight;
+      drawBoundaryTicks(y, boundaryIndex === STATUS_ROWS.length);
+    }
+
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(chartLeft, gridTop, leftColumnWidth, gridHeight);
+    ctx.strokeRect(gridLeft, gridTop, gridWidth, gridHeight);
+    ctx.strokeRect(totalsLeft, gridTop, rightTotalsWidth, gridHeight);
+
+    ctx.lineWidth = 1.3;
+    for (let i = 1; i < STATUS_ROWS.length; i += 1) {
       const y = gridTop + i * rowHeight;
       ctx.beginPath();
-      ctx.moveTo(gridLeft, y);
-      ctx.lineTo(gridLeft + gridWidth, y);
+      ctx.moveTo(chartLeft, y);
+      ctx.lineTo(totalsRight, y);
       ctx.stroke();
     }
 
-    for (let hour = 0; hour <= 24; hour += 1) {
+    ctx.fillStyle = "#111111";
+    ctx.font = "700 30px Arial";
+    ctx.fillText(`ELD Log ${selectedLog.date}`, chartLeft, 48);
+    ctx.font = "600 15px Arial";
+    ctx.fillText("Midnight", gridLeft + 4, gridTop - 14);
+    ctx.fillText("Noon", gridLeft + gridWidth / 2 - 18, gridTop - 14);
+    ctx.fillText("Hours", totalsLeft + 28, gridTop - 14);
+
+    ctx.font = "700 13px Arial";
+    for (let hour = 1; hour < 24; hour += 1) {
       const x = gridLeft + (hour / 24) * gridWidth;
-      ctx.beginPath();
-      ctx.moveTo(x, gridTop);
-      ctx.lineTo(x, gridTop + gridHeight);
-      ctx.stroke();
-      if (hour < 24) {
-        ctx.fillStyle = "#64748b";
-        ctx.font = "500 14px Arial";
-        ctx.fillText(String(hour), x + 4, gridTop - 12);
-      }
+      ctx.fillStyle = "#111111";
+      ctx.fillText(String(hour <= 12 ? hour : hour - 12), x - 6, gridTop - 14);
     }
 
     STATUS_ROWS.forEach((row, rowIndex) => {
-      const y = gridTop + rowIndex * rowHeight + rowHeight / 2 + 6;
-      ctx.fillStyle = "#0f172a";
-      ctx.font = "600 16px Arial";
-      ctx.fillText(row.label, 24, y);
+      const y = gridTop + rowIndex * rowHeight + rowHeight / 2 + 5;
+      ctx.fillStyle = "#111111";
+      ctx.font = row.value === "on_duty" ? "600 15px Arial" : "700 22px Arial";
+      ctx.fillText(row.label, chartLeft + 16, y);
+
+      const totalText = formatDuration(totalsByStatus[row.value]);
+      ctx.fillStyle = "#111111";
+      ctx.font = "700 22px monospace";
+      ctx.fillText(totalText, totalsLeft + 10, y);
     });
 
-    ctx.strokeStyle = "#111827";
-    ctx.lineWidth = 4;
-    ctx.lineCap = "round";
-    for (const event of gridEvents) {
-      const row = statusRowIndex(event.status);
-      if (row === -1) {
-        continue;
+    const toX = (hour: number) => gridLeft + (hour / 24) * gridWidth;
+    const rowY = (row: number) => gridTop + row * rowHeight + rowHeight / 2;
+
+    if (normalizedSegments.length > 0) {
+      ctx.strokeStyle = "#000000";
+      ctx.lineWidth = 6;
+      ctx.lineCap = "square";
+      ctx.lineJoin = "miter";
+
+      for (const segment of normalizedSegments) {
+        ctx.beginPath();
+        ctx.moveTo(toX(segment.start), rowY(segment.row));
+        ctx.lineTo(toX(segment.end), rowY(segment.row));
+        ctx.stroke();
       }
-      const start = clampHour(event.start_hour);
-      const end = clampHour(event.end_hour);
-      if (end <= start) {
-        continue;
+
+      for (let i = 1; i < normalizedSegments.length; i += 1) {
+        const previous = normalizedSegments[i - 1];
+        const current = normalizedSegments[i];
+        const hourDiff = current.start - previous.end;
+        const isContinuous = Math.abs(hourDiff) <= segmentTolerance;
+        if (!isContinuous) {
+          continue;
+        }
+
+        if (Math.abs(hourDiff) > 0.001) {
+          ctx.beginPath();
+          ctx.moveTo(toX(previous.end), rowY(previous.row));
+          ctx.lineTo(toX(current.start), rowY(previous.row));
+          ctx.stroke();
+        }
+
+        if (current.row !== previous.row) {
+          ctx.beginPath();
+          ctx.moveTo(toX(current.start), rowY(previous.row));
+          ctx.lineTo(toX(current.start), rowY(current.row));
+          ctx.stroke();
+        }
       }
-      const x1 = gridLeft + (start / 24) * gridWidth;
-      const x2 = gridLeft + (end / 24) * gridWidth;
-      const y = gridTop + row * rowHeight + rowHeight / 2;
+    }
+
+    const remarksRight = totalsRight;
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(chartLeft, remarksScaleTop, leftColumnWidth, remarksScaleHeight + remarksBodyHeight);
+    ctx.strokeRect(gridLeft, remarksScaleTop, gridWidth, remarksScaleHeight);
+    ctx.strokeRect(gridLeft, remarksBodyTop, gridWidth, remarksBodyHeight);
+    ctx.strokeRect(totalsLeft, remarksScaleTop, rightTotalsWidth, remarksScaleHeight + remarksBodyHeight);
+
+    for (let quarter = 0; quarter <= quarterSegments; quarter += 1) {
+      const x = gridLeft + (quarter / quarterSegments) * gridWidth;
+      const tickHeight = quarter % 4 === 0 ? 24 : quarter % 2 === 0 ? 16 : 10;
+      if (quarter % 4 === 0) {
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 1.8;
+      } else if (quarter % 2 === 0) {
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 1.4;
+      } else {
+        ctx.strokeStyle = "#111111";
+        ctx.lineWidth = 1;
+      }
       ctx.beginPath();
-      ctx.moveTo(x1, y);
-      ctx.lineTo(x2, y);
+      ctx.moveTo(x, remarksScaleTop);
+      ctx.lineTo(x, remarksScaleTop + tickHeight);
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = "#111111";
+    ctx.font = "700 13px Arial";
+    ctx.fillText("Midnight", gridLeft + 4, remarksScaleTop - 6);
+    for (let hour = 1; hour < 24; hour += 1) {
+      const x = gridLeft + (hour / 24) * gridWidth;
+      ctx.fillText(String(hour <= 12 ? hour : hour - 12), x - 6, remarksScaleTop - 6);
+    }
+
+    ctx.fillStyle = "#111111";
+    ctx.font = "800 46px Arial";
+    ctx.fillText("REMARKS", chartLeft + 8, remarksBodyTop + 62);
+
+    ctx.strokeStyle = "#111111";
+    ctx.lineWidth = 1.2;
+    for (let y = remarksBodyTop + 30; y < remarksBodyTop + remarksBodyHeight; y += 30) {
+      ctx.beginPath();
+      ctx.moveTo(gridLeft, y);
+      ctx.lineTo(remarksRight, y);
       ctx.stroke();
     }
 
     return canvas;
   };
 
-  const downloadSelectedLogAsImage = (format: "image/jpeg" | "image/webp", extension: "jpg" | "webp") => {
+  const downloadSelectedLogAsWebp = () => {
     if (!selectedLog) {
       return;
     }
@@ -188,49 +359,13 @@ function EldLogsPanel({
         const url = URL.createObjectURL(blob);
         const anchor = document.createElement("a");
         anchor.href = url;
-        anchor.download = `eld-log-${selectedLog.date}.${extension}`;
+        anchor.download = `eld-log-${selectedLog.date}.webp`;
         anchor.click();
         URL.revokeObjectURL(url);
       },
-      format,
+      "image/webp",
       0.95,
     );
-  };
-
-  const downloadSelectedLogAsPdf = () => {
-    if (!selectedLog) {
-      return;
-    }
-    const canvas = buildEldCanvas();
-    if (!canvas) {
-      return;
-    }
-    const imageDataUrl = canvas.toDataURL("image/jpeg", 0.95);
-    const printWindow = window.open("", "_blank", "noopener,noreferrer");
-    if (!printWindow) {
-      return;
-    }
-    printWindow.document.write(`
-      <!doctype html>
-      <html>
-        <head>
-          <title>ELD Log ${selectedLog.date}</title>
-          <style>
-            body { margin: 0; padding: 16px; font-family: Arial, sans-serif; }
-            img { width: 100%; height: auto; }
-          </style>
-        </head>
-        <body>
-          <img src="${imageDataUrl}" alt="ELD Log ${selectedLog.date}" />
-          <script>
-            window.onload = function () {
-              window.print();
-            };
-          </script>
-        </body>
-      </html>
-    `);
-    printWindow.document.close();
   };
 
   return (
@@ -321,32 +456,8 @@ function EldLogsPanel({
           )}
         </DialogContent>
         <DialogActions>
-          <Button type="button" onClick={closeLogModal}>
-            Close
-          </Button>
-          <Button
-            type="button"
-            variant="contained"
-            onClick={downloadSelectedLogAsPdf}
-            disabled={!selectedLog}
-          >
-            PDF
-          </Button>
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={() => downloadSelectedLogAsImage("image/webp", "webp")}
-            disabled={!selectedLog}
-          >
-            WEBP
-          </Button>
-          <Button
-            type="button"
-            variant="outlined"
-            onClick={() => downloadSelectedLogAsImage("image/jpeg", "jpg")}
-            disabled={!selectedLog}
-          >
-            JPG
+          <Button type="button" variant="contained" onClick={downloadSelectedLogAsWebp} disabled={!selectedLog}>
+            Download
           </Button>
         </DialogActions>
       </Dialog>

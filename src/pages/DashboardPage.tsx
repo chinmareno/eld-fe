@@ -55,11 +55,30 @@ const buildGridEvents = (logDay: EldLogDay | null, timeZone: string) => {
     return [];
   }
 
-  return logDay.entries.map((entry) => ({
-    status: entry.status,
-    start_hour: calculateHoursInTimeZone(entry.start_time, timeZone),
-    end_hour: calculateHoursInTimeZone(entry.end_time, timeZone),
-  }));
+  return logDay.entries
+    .map((entry) => {
+      const startHour = calculateHoursInTimeZone(entry.start_time, timeZone);
+      let endHour = calculateHoursInTimeZone(entry.end_time, timeZone);
+      const startDate = formatDateInTimeZone(entry.start_time, timeZone);
+      const endDate = formatDateInTimeZone(entry.end_time, timeZone);
+      const crossesMidnight = endDate > startDate;
+
+      // Backend splits by day, but midnight boundaries can still appear as 00:00.
+      if (crossesMidnight && endHour <= 0.001) {
+        endHour = 24;
+      }
+
+      if (crossesMidnight && endHour < startHour) {
+        endHour = 24;
+      }
+
+      return {
+        status: entry.status,
+        start_hour: startHour,
+        end_hour: endHour,
+      };
+    })
+    .filter((entry) => entry.end_hour > entry.start_hour);
 };
 
 const toCoordinate = (value: number) => Number(value.toFixed(6));

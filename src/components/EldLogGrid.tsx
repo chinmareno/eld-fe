@@ -1,97 +1,547 @@
-import type { EldLogEntry } from "../types/trip";
+import { Box, Typography } from "@mui/material";
+import { useMemo } from "react";
+import type { TripStatus } from "../types/trip";
 
-type EldLogGridEvent = {
-  status: EldLogEntry["status"];
+type GridEvent = Readonly<{
+  status: TripStatus;
   start_hour: number;
   end_hour: number;
-};
+}>;
 
-type EldLogGridProps = {
-  events: EldLogGridEvent[];
-};
+type EldLogGridProps = Readonly<{
+  events: GridEvent[];
+}>;
 
-const STATUS_ROWS: { label: string; value: EldLogEntry["status"] }[] = [
-  { label: "OFF DUTY", value: "off_duty" },
-  { label: "SLEEPER BERTH", value: "sleeper" },
-  { label: "DRIVING", value: "driving" },
-  { label: "ON DUTY (NOT DRIVING)", value: "on_duty" },
+const HOUR_COUNT = 24;
+const QUARTER_COUNT = HOUR_COUNT * 4;
+const ROW_HEIGHT = 62;
+const AXIS_HEIGHT = 52;
+const SEGMENT_STROKE = 6;
+const CONTIGUOUS_TOLERANCE_HOURS = 0.05;
+const CHART_WIDTH_UNITS = HOUR_COUNT * 100;
+const REMARKS_SCALE_HEIGHT = 34;
+const REMARKS_BODY_HEIGHT = 104;
+
+const STATUS_ROWS: ReadonlyArray<{
+  label: string;
+  value: TripStatus;
+}> = [
+  { label: "1: OFF DUTY", value: "off_duty" },
+  { label: "2: SLEEPER BERTH", value: "sleeper" },
+  { label: "3: DRIVING", value: "driving" },
+  { label: "4: ON DUTY (NOT DRIVING)", value: "on_duty" },
 ];
 
-const statusRowIndex = (status: EldLogEntry["status"]) =>
-  STATUS_ROWS.findIndex((row) => row.value === status);
+const STATUS_ROW_INDEX: Record<TripStatus, number> = {
+  off_duty: 0,
+  sleeper: 1,
+  driving: 2,
+  on_duty: 3,
+};
 
-const clampHour = (value: number) => Math.min(24, Math.max(0, value));
+const clampHour = (value: number) => {
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return Math.min(HOUR_COUNT, Math.max(0, value));
+};
+
+const formatDuration = (durationHours: number) => {
+  const totalMinutes = Math.max(0, Math.round(durationHours * 60));
+  const hours = Math.floor(totalMinutes / 60);
+  const minutes = totalMinutes % 60;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:00`;
+};
+
+const hourLabel = (hour: number) => {
+  if (hour === 12) {
+    return "";
+  }
+  return String(hour < 12 ? hour : hour - 12);
+};
 
 function EldLogGrid({ events }: EldLogGridProps) {
-  return (
-    <div className="w-full rounded-xl border border-slate-200 bg-white shadow-sm">
-      <div className="grid grid-cols-[160px_1fr] border-b border-slate-200">
-        <div className="px-4 py-3 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Status
-        </div>
-        <div className="grid grid-cols-24 gap-0 border-l border-slate-200">
-          {Array.from({ length: 24 }).map((_, hour) => (
-            <div
-              key={hour}
-              className="border-l border-slate-200 px-1 py-3 text-[10px] font-medium text-slate-500"
-            >
-              {hour}
-            </div>
-          ))}
-        </div>
-      </div>
+  const normalizedSegments = useMemo(() => {
+    return events
+      .map((event, index) => {
+        const startHour = clampHour(event.start_hour);
+        let endHour = clampHour(event.end_hour);
 
-      <div className="relative">
-        {STATUS_ROWS.map((row) => (
-          <div
-            key={row.value}
-            className="grid grid-cols-[160px_1fr] border-b border-slate-200 last:border-b-0"
+        // Midnight boundary can appear as 00:00 on the next day split.
+        if (endHour <= startHour && endHour <= 0.001 && startHour > 0) {
+          endHour = 24;
+        }
+
+        return {
+          key: `${event.status}-${index}`,
+          status: event.status,
+          row: STATUS_ROW_INDEX[event.status],
+          startHour,
+          endHour,
+        };
+      })
+      .filter((segment) => segment.endHour > segment.startHour)
+      .sort((a, b) => a.startHour - b.startHour || a.endHour - b.endHour);
+  }, [events]);
+
+  const totalsByStatus = useMemo(() => {
+    const totals: Record<TripStatus, number> = {
+      off_duty: 0,
+      sleeper: 0,
+      driving: 0,
+      on_duty: 0,
+    };
+    for (const segment of normalizedSegments) {
+      totals[segment.status] += segment.endHour - segment.startHour;
+    }
+    return totals;
+  }, [normalizedSegments]);
+
+  const transitionLines = useMemo(() => {
+    const verticals: { key: string; hour: number; fromRow: number; toRow: number }[] = [];
+    const bridges: { key: string; row: number; startHour: number; endHour: number }[] = [];
+
+    for (let i = 1; i < normalizedSegments.length; i += 1) {
+      const previous = normalizedSegments[i - 1];
+      const current = normalizedSegments[i];
+      const hourDiff = current.startHour - previous.endHour;
+      const isContinuous = Math.abs(hourDiff) <= CONTIGUOUS_TOLERANCE_HOURS;
+
+      if (!isContinuous) {
+        continue;
+      }
+
+      if (Math.abs(hourDiff) > 0.001) {
+        bridges.push({
+          key: `bridge-${i}`,
+          row: previous.row,
+          startHour: previous.endHour,
+          endHour: current.startHour,
+        });
+      }
+
+      if (previous.row !== current.row) {
+        verticals.push({
+          key: `vertical-${i}`,
+          hour: current.startHour,
+          fromRow: previous.row,
+          toRow: current.row,
+        });
+      }
+    }
+
+    return { verticals, bridges };
+  }, [normalizedSegments]);
+
+  const tickMarks = useMemo(
+    () =>
+      Array.from({ length: QUARTER_COUNT + 1 }, (_, index) => {
+        const x = (index / QUARTER_COUNT) * CHART_WIDTH_UNITS;
+        const strokeWidth = index % 4 === 0 ? 1.8 : index % 2 === 0 ? 1.4 : 1;
+        const size = index % 4 === 0 ? 18 : index % 2 === 0 ? 12 : 8;
+        return { key: index, x, strokeWidth, size };
+      }),
+    [],
+  );
+
+  const rowBoundaries = useMemo(
+    () =>
+      Array.from(
+        { length: STATUS_ROWS.length + 1 },
+        (_, index) => index * ROW_HEIGHT,
+      ),
+    [],
+  );
+
+  const totalChartHeight = ROW_HEIGHT * STATUS_ROWS.length;
+
+  const hourToX = (hour: number) => (hour / HOUR_COUNT) * CHART_WIDTH_UNITS;
+  const rowCenterY = (row: number) => row * ROW_HEIGHT + ROW_HEIGHT / 2;
+
+  return (
+    <Box sx={{ overflowX: "auto" }}>
+      <Box
+        sx={{
+          minWidth: 1040,
+          border: "2px solid #111111",
+          borderRadius: 1,
+          overflow: "hidden",
+          bgcolor: "#ffffff",
+        }}
+      >
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "210px minmax(740px, 1fr) 120px",
+            gridTemplateRows: `${AXIS_HEIGHT}px repeat(${STATUS_ROWS.length}, ${ROW_HEIGHT}px)`,
+          }}
+        >
+          <Box
+            sx={{
+              gridColumn: 1,
+              gridRow: 1,
+              borderRight: "1px solid #111111",
+              borderBottom: "1px solid #111111",
+              px: 1,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              bgcolor: "#ffffff",
+            }}
           >
-            <div className="flex items-center px-4 py-4 text-xs font-semibold text-slate-700">
-              {row.label}
-            </div>
-            <div className="grid grid-cols-24 border-l border-slate-200">
-              {Array.from({ length: 24 }).map((_, hour) => (
-                <div
-                  key={hour}
-                  className="border-l border-slate-200 py-4"
+            <Typography
+              variant="caption"
+              sx={{ fontWeight: 700, color: "#111111", textTransform: "uppercase" }}
+            >
+              Duty Status
+            </Typography>
+          </Box>
+
+          <Box
+            sx={{
+              gridColumn: 2,
+              gridRow: 1,
+              position: "relative",
+              borderBottom: "1px solid #111111",
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{
+                position: "absolute",
+                left: 6,
+                top: 2,
+                fontWeight: 700,
+                color: "#111111",
+                bgcolor: "#ffffff",
+                px: 0.3,
+              }}
+            >
+              Midnight
+            </Typography>
+            <Typography
+              variant="caption"
+              sx={{
+                position: "absolute",
+                left: "50%",
+                transform: "translateX(-50%)",
+                top: 2,
+                fontWeight: 700,
+                color: "#111111",
+                bgcolor: "#ffffff",
+                px: 0.3,
+              }}
+            >
+              noon
+            </Typography>
+
+            {Array.from({ length: HOUR_COUNT - 1 }, (_, i) => i + 1).map((hour) => {
+              const label = hourLabel(hour);
+              if (!label) {
+                return null;
+              }
+              return (
+                <Typography
+                  key={`hour-${hour}`}
+                  variant="caption"
+                  sx={{
+                    position: "absolute",
+                    left: `${(hour / HOUR_COUNT) * 100}%`,
+                    top: 20,
+                    transform: "translateX(-50%)",
+                    fontSize: "0.67rem",
+                    fontWeight: 700,
+                    color: "#111111",
+                    bgcolor: "#ffffff",
+                    px: 0.2,
+                  }}
+                >
+                  {label}
+                </Typography>
+              );
+            })}
+          </Box>
+
+          <Box
+            sx={{
+              gridColumn: 3,
+              gridRow: 1,
+              borderLeft: "1px solid #111111",
+              borderBottom: "1px solid #111111",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Typography
+              variant="caption"
+              sx={{ fontWeight: 700, color: "#111111", textTransform: "uppercase" }}
+            >
+              Hours
+            </Typography>
+          </Box>
+
+          <Box
+            sx={{
+              gridColumn: 2,
+              gridRow: `2 / span ${STATUS_ROWS.length}`,
+              borderLeft: "1px solid #111111",
+              borderRight: "1px solid #111111",
+              position: "relative",
+              height: totalChartHeight,
+              bgcolor: "#ffffff",
+            }}
+          >
+            <Box
+              component="svg"
+              viewBox={`0 0 ${CHART_WIDTH_UNITS} ${totalChartHeight}`}
+              preserveAspectRatio="none"
+              sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+            >
+              <rect width={CHART_WIDTH_UNITS} height={totalChartHeight} fill="#ffffff" />
+
+              {rowBoundaries.map((y, index) => (
+                <line
+                  key={`h-${index}`}
+                  x1={0}
+                  y1={y}
+                  x2={CHART_WIDTH_UNITS}
+                  y2={y}
+                  stroke="#111111"
+                  strokeWidth={1.4}
                 />
               ))}
-            </div>
-          </div>
-        ))}
 
-        <div className="pointer-events-none absolute inset-y-0 left-[160px] right-0">
-          {events.map((event, index) => {
-            const row = statusRowIndex(event.status);
-            if (row === -1) {
-              return null;
-            }
-            const start = clampHour(event.start_hour);
-            const end = clampHour(event.end_hour);
-            if (end <= start) {
-              return null;
-            }
-            const left = (start / 24) * 100;
-            const width = ((end - start) / 24) * 100;
-            const safeWidth = Math.max(0, Math.min(width, 100 - left));
-            const top = row * 56 + 22;
+              {tickMarks.map((tick) =>
+                rowBoundaries.map((y, boundaryIndex) => {
+                  const isBottomBoundary = boundaryIndex === rowBoundaries.length - 1;
+                  const y1 = isBottomBoundary ? y - tick.size : y;
+                  const y2 = isBottomBoundary ? y : y + tick.size;
+                  return (
+                    <line
+                      key={`tick-${tick.key}-row-${boundaryIndex}`}
+                      x1={tick.x}
+                      y1={y1}
+                      x2={tick.x}
+                      y2={y2}
+                      stroke="#1d1d1d"
+                      strokeWidth={tick.strokeWidth}
+                    />
+                  );
+                }),
+              )}
 
-            return (
-              <div
-                key={`${event.status}-${index}`}
-                className="absolute h-0.5 rounded-full bg-slate-900"
-                style={{
-                  left: `${left}%`,
-                  width: `${safeWidth}%`,
-                  top: `${top}px`,
+              {normalizedSegments.map((segment) => (
+                <line
+                  key={segment.key}
+                  x1={hourToX(segment.startHour)}
+                  y1={rowCenterY(segment.row)}
+                  x2={hourToX(segment.endHour)}
+                  y2={rowCenterY(segment.row)}
+                  stroke="#000000"
+                  strokeWidth={SEGMENT_STROKE}
+                  strokeLinecap="square"
+                />
+              ))}
+
+              {transitionLines.bridges.map((bridge) => (
+                <line
+                  key={bridge.key}
+                  x1={hourToX(bridge.startHour)}
+                  y1={rowCenterY(bridge.row)}
+                  x2={hourToX(bridge.endHour)}
+                  y2={rowCenterY(bridge.row)}
+                  stroke="#000000"
+                  strokeWidth={SEGMENT_STROKE}
+                  strokeLinecap="square"
+                />
+              ))}
+
+              {transitionLines.verticals.map((vertical) => (
+                <line
+                  key={vertical.key}
+                  x1={hourToX(vertical.hour)}
+                  y1={rowCenterY(vertical.fromRow)}
+                  x2={hourToX(vertical.hour)}
+                  y2={rowCenterY(vertical.toRow)}
+                  stroke="#000000"
+                  strokeWidth={SEGMENT_STROKE}
+                  strokeLinecap="square"
+                />
+              ))}
+            </Box>
+          </Box>
+
+          {STATUS_ROWS.map((row, rowIndex) => (
+            <Box
+              key={`label-${row.value}`}
+              sx={{
+                gridColumn: 1,
+                gridRow: rowIndex + 2,
+                borderTop: rowIndex === 0 ? "none" : "1px solid #111111",
+                borderRight: "1px solid #111111",
+                px: 1.2,
+                display: "flex",
+                alignItems: "center",
+                bgcolor: "#ffffff",
+              }}
+            >
+              <Typography
+                variant="caption"
+                sx={{
+                  fontWeight: 700,
+                  color: "#111111",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.02em",
                 }}
-              />
-            );
-          })}
-        </div>
-      </div>
-    </div>
+              >
+                {row.label}
+              </Typography>
+            </Box>
+          ))}
+
+          {STATUS_ROWS.map((row, rowIndex) => (
+            <Box
+              key={`total-${row.value}`}
+              sx={{
+                gridColumn: 3,
+                gridRow: rowIndex + 2,
+                borderTop: rowIndex === 0 ? "none" : "1px solid #111111",
+                borderLeft: "1px solid #111111",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                px: 1,
+                bgcolor: "#ffffff",
+              }}
+            >
+              <Typography
+                variant="body2"
+                sx={{
+                  fontWeight: 700,
+                  color: "#111111",
+                  fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+                }}
+              >
+                {formatDuration(totalsByStatus[row.value])}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
+
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: "210px minmax(740px, 1fr) 120px",
+            borderTop: "1px solid #111111",
+            bgcolor: "#ffffff",
+          }}
+        >
+          <Box
+            sx={{
+              borderRight: "1px solid #111111",
+              px: 1,
+              py: 1,
+              display: "flex",
+              alignItems: "flex-start",
+            }}
+          >
+            <Typography
+              variant="h6"
+              sx={{
+                fontWeight: 800,
+                letterSpacing: "0.03em",
+                color: "#111111",
+              }}
+            >
+              REMARKS
+            </Typography>
+          </Box>
+
+          <Box sx={{ borderRight: "1px solid #111111" }}>
+            <Box
+              sx={{
+                height: REMARKS_SCALE_HEIGHT,
+                borderBottom: "1px solid #111111",
+                position: "relative",
+                bgcolor: "#ffffff",
+              }}
+            >
+              <Box
+                component="svg"
+                viewBox={`0 0 ${CHART_WIDTH_UNITS} ${REMARKS_SCALE_HEIGHT}`}
+                preserveAspectRatio="none"
+                sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+              >
+                {tickMarks.map((tick) => (
+                  <line
+                    key={`remarks-tick-${tick.key}`}
+                    x1={tick.x}
+                    y1={12}
+                    x2={tick.x}
+                    y2={12 + tick.size}
+                    stroke="#1d1d1d"
+                    strokeWidth={tick.strokeWidth}
+                  />
+                ))}
+              </Box>
+              <Typography
+                variant="caption"
+                sx={{
+                  position: "absolute",
+                  left: 6,
+                  top: 0,
+                  fontWeight: 700,
+                  color: "#111111",
+                  bgcolor: "#ffffff",
+                  px: 0.2,
+                }}
+              >
+                Midnight
+              </Typography>
+              {Array.from({ length: HOUR_COUNT - 1 }, (_, i) => i + 1).map((hour) => {
+                const label = hourLabel(hour);
+                if (!label) {
+                  return null;
+                }
+                return (
+                  <Typography
+                    key={`remarks-hour-${hour}`}
+                    variant="caption"
+                    sx={{
+                      position: "absolute",
+                      left: `${(hour / HOUR_COUNT) * 100}%`,
+                      top: 0,
+                      transform: "translateX(-50%)",
+                      fontSize: "0.65rem",
+                      fontWeight: 700,
+                      color: "#111111",
+                      bgcolor: "#ffffff",
+                      px: 0.15,
+                    }}
+                  >
+                    {label}
+                  </Typography>
+                );
+              })}
+            </Box>
+
+            <Box
+              sx={{
+                height: REMARKS_BODY_HEIGHT,
+                bgcolor: "#ffffff",
+                backgroundImage:
+                  "repeating-linear-gradient(to bottom, transparent 0, transparent 25px, #111111 25px, #111111 26px)",
+              }}
+            />
+          </Box>
+
+          <Box />
+        </Box>
+      </Box>
+    </Box>
   );
 }
 
