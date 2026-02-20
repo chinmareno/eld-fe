@@ -41,7 +41,7 @@ function ActiveTripPanel({
             </Typography>
             {statusStartedAt ? (
               <Typography variant="caption" color="text.secondary">
-                Started at <strong>{statusStartedAt.replace("T", " ")}</strong>
+                Started at <strong>{statusStartedAt}</strong>
               </Typography>
             ) : null}
           </Stack>

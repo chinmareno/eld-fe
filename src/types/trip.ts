@@ -122,3 +122,14 @@ export type EldLogsResponse = {
   trip_id: string;
   logs: EldLogDay[];
 };
+
+export type LatestCompletedEldLogsResponse = {
+  trip: TripSummary | null;
+  logs: EldLogDay[];
+};
+
+export type CompletedEldLogsPageResponse = {
+  logs: EldLogDay[];
+  has_more: boolean;
+  next_cursor: string | null;
+};

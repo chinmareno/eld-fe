@@ -15,6 +15,7 @@ import { decodePolyline } from "../lib/geo";
 import {
   calculateHoursInTimeZone,
   formatDateInTimeZone,
+  formatDateTimeInTimeZone,
   formatInputInTimeZone,
   getTimeInputValue,
   toIsoFromZonedInput,
@@ -63,6 +64,17 @@ const buildGridEvents = (logDay: EldLogDay | null, timeZone: string) => {
 };
 
 const toCoordinate = (value: number) => Number(value.toFixed(6));
+const ELD_PAGE_SIZE = 20;
+const ELD_MAX_RANGE_DAYS = 30;
+
+const addDays = (isoDate: string, days: number) => {
+  const date = new Date(`${isoDate}T00:00:00`);
+  if (Number.isNaN(date.getTime())) {
+    return "";
+  }
+  date.setDate(date.getDate() + days);
+  return date.toISOString().slice(0, 10);
+};
 
 const getDefaultEventTime = (
   timeZone: string,
@@ -107,7 +119,16 @@ function DashboardPage({
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isTripLoading, setIsTripLoading] = useState(true);
+  const [isEldLoading, setIsEldLoading] = useState(false);
+  const [isEldLoadingMore, setIsEldLoadingMore] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+  const [eldErrorMessage, setEldErrorMessage] = useState("");
+  const [eldCursor, setEldCursor] = useState<string | null>(null);
+  const [hasMoreEldLogs, setHasMoreEldLogs] = useState(false);
+  const [eldStartDateInput, setEldStartDateInput] = useState("");
+  const [eldEndDateInput, setEldEndDateInput] = useState("");
+  const [eldStartDate, setEldStartDate] = useState("");
+  const [eldEndDate, setEldEndDate] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
   const [completeModalOpen, setCompleteModalOpen] = useState(false);
@@ -170,6 +191,15 @@ function DashboardPage({
 
   const selectedLogDay = logs[selectedLogIndex] ?? null;
   const gridEvents = buildGridEvents(selectedLogDay, driverTimeZone);
+  const maxEldEndDate = eldStartDateInput
+    ? addDays(eldStartDateInput, ELD_MAX_RANGE_DAYS)
+    : "";
+  const eldFilterError =
+    eldStartDateInput && eldEndDateInput && eldEndDateInput < eldStartDateInput
+      ? "End date must be on or after start date."
+      : eldStartDateInput && eldEndDateInput && eldEndDateInput > maxEldEndDate
+        ? `Date range cannot exceed ${ELD_MAX_RANGE_DAYS} days.`
+        : "";
 
   useEffect(() => {
     let isMounted = true;
@@ -192,34 +222,12 @@ function DashboardPage({
         setCompleteModalError("");
         setStatusModalOpen(false);
         setCompleteModalOpen(false);
-
-        if (!activeTrip) {
-          setLogs([]);
-          setSelectedLogIndex(0);
-          return;
-        }
-
-        try {
-          const logsResponse = await tripService.getEldLogs(activeTrip.id);
-          if (isMounted) {
-            setLogs(logsResponse.logs);
-            setSelectedLogIndex(0);
-          }
-        } catch (error) {
-          if (isMounted) {
-            setLogs([]);
-            setSelectedLogIndex(0);
-            console.error(error);
-          }
-        }
       } catch (error) {
         if (!isMounted) {
           return;
         }
         setTrip(null);
         setRoute(null);
-        setLogs([]);
-        setSelectedLogIndex(0);
         setErrorMessage(getTripErrorMessage(error));
       } finally {
         if (isMounted) {
@@ -234,6 +242,65 @@ function DashboardPage({
       isMounted = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (activeView !== "eld") {
+      return;
+    }
+
+    let isMounted = true;
+
+    const loadCompletedLogs = async () => {
+      setIsEldLoading(true);
+      setIsEldLoadingMore(false);
+      setEldErrorMessage("");
+      try {
+        const response = await tripService.getCompletedEldLogs({
+          limit: ELD_PAGE_SIZE,
+          startDate: eldStartDate || undefined,
+          endDate: eldEndDate || undefined,
+        });
+        if (!isMounted) {
+          return;
+        }
+        setLogs(response.logs);
+        setSelectedLogIndex(0);
+        setEldCursor(response.next_cursor);
+        setHasMoreEldLogs(response.has_more);
+      } catch (error) {
+        if (!isMounted) {
+          return;
+        }
+        setLogs([]);
+        setSelectedLogIndex(0);
+        setEldCursor(null);
+        setHasMoreEldLogs(false);
+        setEldErrorMessage(getTripErrorMessage(error));
+      } finally {
+        if (isMounted) {
+          setIsEldLoading(false);
+        }
+      }
+    };
+
+    void loadCompletedLogs();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [activeView, eldStartDate, eldEndDate]);
+
+  useEffect(() => {
+    if (logs.length === 0) {
+      if (selectedLogIndex !== 0) {
+        setSelectedLogIndex(0);
+      }
+      return;
+    }
+    if (selectedLogIndex >= logs.length) {
+      setSelectedLogIndex(0);
+    }
+  }, [logs, selectedLogIndex]);
 
   useEffect(() => {
     if (!summaryOpen || stopsWithCoords.length === 0) {
@@ -376,14 +443,11 @@ function DashboardPage({
     }
   };
 
-  const handleConfirmTrip = async () => {
+  const handleConfirmTrip = () => {
     if (!trip) return;
     setSummaryOpen(false);
     setWarnings([]);
     setErrorMessage("");
-    const logsResponse = await tripService.getEldLogs(trip.id);
-    setLogs(logsResponse.logs);
-    setSelectedLogIndex(0);
   };
 
   const handleOpenStatusModal = () => {
@@ -439,9 +503,6 @@ function DashboardPage({
       });
       setTrip(response.trip);
       setWarnings(response.warnings ?? []);
-      const logsResponse = await tripService.getEldLogs(trip.id);
-      setLogs(logsResponse.logs);
-      setSelectedLogIndex(0);
       setStatusModalOpen(false);
       setStatusModalError("");
     } catch (error) {
@@ -460,18 +521,9 @@ function DashboardPage({
     setIsSubmitting(true);
     setCompleteModalError("");
     try {
-      const completedTripId = trip.id;
-      await tripService.completeTrip(completedTripId, {
+      await tripService.completeTrip(trip.id, {
         effective_at: toIsoFromZonedInput(completeTime, driverTimeZone),
       });
-
-      let completedTripLogs: EldLogDay[] = [];
-      try {
-        const completedLogsResponse = await tripService.getEldLogs(completedTripId);
-        completedTripLogs = completedLogsResponse.logs;
-      } catch (logsError) {
-        console.error(logsError);
-      }
 
       const activeTripResponse = await tripService.getActiveTrip();
       const nextActiveTrip = activeTripResponse.trip;
@@ -482,21 +534,7 @@ function DashboardPage({
       setNearbyPois([]);
       setSummaryOpen(false);
       setCompleteModalOpen(false);
-
-      if (nextActiveTrip) {
-        try {
-          const logsResponse = await tripService.getEldLogs(nextActiveTrip.id);
-          setLogs(logsResponse.logs);
-          setSelectedLogIndex(0);
-        } catch (logError) {
-          console.error(logError);
-          setLogs([]);
-          setSelectedLogIndex(0);
-        }
-      } else {
-        setLogs(completedTripLogs);
-        setSelectedLogIndex(0);
-      }
+      setCompleteModalError("");
     } catch (error) {
       const message = getTripErrorMessage(error);
       setCompleteModalError(message);
@@ -506,13 +544,58 @@ function DashboardPage({
     }
   };
 
+  const handleApplyEldFilter = () => {
+    if (eldFilterError) {
+      return;
+    }
+    setEldStartDate(eldStartDateInput);
+    setEldEndDate(eldEndDateInput);
+  };
+
+  const handleClearEldFilter = () => {
+    setEldStartDateInput("");
+    setEldEndDateInput("");
+    setEldStartDate("");
+    setEldEndDate("");
+  };
+
+  const handleLoadMoreEldLogs = async () => {
+    if (
+      activeView !== "eld" ||
+      isEldLoading ||
+      isEldLoadingMore ||
+      !hasMoreEldLogs ||
+      !eldCursor
+    ) {
+      return;
+    }
+
+    setIsEldLoadingMore(true);
+    setEldErrorMessage("");
+    try {
+      const response = await tripService.getCompletedEldLogs({
+        limit: ELD_PAGE_SIZE,
+        cursor: eldCursor,
+        startDate: eldStartDate || undefined,
+        endDate: eldEndDate || undefined,
+      });
+      setLogs((previous) => [...previous, ...response.logs]);
+      setEldCursor(response.next_cursor);
+      setHasMoreEldLogs(response.has_more);
+    } catch (error) {
+      setEldErrorMessage(getTripErrorMessage(error));
+    } finally {
+      setIsEldLoadingMore(false);
+    }
+  };
+
   const logLabel = (log: EldLogDay) =>
     log.entries[0]
       ? formatDateInTimeZone(log.entries[0].start_time, driverTimeZone)
       : log.date;
 
   const statusStartedAt = trip?.current_status_started_at
-    ? formatInputInTimeZone(trip.current_status_started_at, driverTimeZone)
+    ? formatDateTimeInTimeZone(trip.current_status_started_at, driverTimeZone)
     : null;
   const isStatusUnchanged = trip?.current_status === statusForm.status;
   const statusHelperText = isStatusUnchanged
@@ -524,6 +607,7 @@ function DashboardPage({
   const goToLocation = (type: "current" | "pickup" | "dropoff") => {
     navigate(`/trip/location/${type}`);
   };
+  const hasAppliedEldFilter = Boolean(eldStartDate || eldEndDate);
 
   return (
     <Container maxWidth="lg" sx={{ py: 6, px: { xs: 2, sm: 3, md: 4 } }}>
@@ -593,6 +677,22 @@ function DashboardPage({
               onUseCurrentStartTime={handleUseCurrentStartTime}
             />
           )
+        ) : isEldLoading ? (
+          <Card>
+            <CardContent>
+              <Typography variant="body2" color="text.secondary">
+                Loading ELD logs...
+              </Typography>
+            </CardContent>
+          </Card>
+        ) : eldErrorMessage ? (
+          <Card>
+            <CardContent>
+              <Typography variant="body2" color="error">
+                {eldErrorMessage}
+              </Typography>
+            </CardContent>
+          </Card>
         ) : (
           <EldLogsPanel
             logs={logs}
@@ -600,6 +700,22 @@ function DashboardPage({
             gridEvents={gridEvents}
             onSelectIndex={setSelectedLogIndex}
             logLabel={logLabel}
+            startDate={eldStartDateInput}
+            endDate={eldEndDateInput}
+            filterError={eldFilterError}
+            isApplyingFilter={isEldLoading}
+            hasMore={hasMoreEldLogs}
+            isLoadingMore={isEldLoadingMore}
+            emptyStateMessage={
+              hasAppliedEldFilter
+                ? "No completed ELD logs in this date range."
+                : "No completed ELD logs yet."
+            }
+            onStartDateChange={setEldStartDateInput}
+            onEndDateChange={setEldEndDateInput}
+            onApplyFilter={handleApplyEldFilter}
+            onClearFilter={handleClearEldFilter}
+            onLoadMore={handleLoadMoreEldLogs}
           />
         )}
       </Stack>

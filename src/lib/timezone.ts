@@ -89,6 +89,23 @@ export const formatDateInTimeZone = (value: string, timeZone: string) => {
   return formatter.format(date);
 };
 
+export const formatDateTimeInTimeZone = (
+  value: string | Date,
+  timeZone: string,
+) => {
+  const date = value instanceof Date ? value : new Date(value);
+  const formatter = new Intl.DateTimeFormat("en-US", {
+    timeZone,
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+  return formatter.format(date);
+};
+
 export const calculateHoursInTimeZone = (value: string, timeZone: string) => {
   const date = new Date(value);
   const formatter = new Intl.DateTimeFormat("en-US", {

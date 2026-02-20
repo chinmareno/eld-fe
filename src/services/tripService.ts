@@ -1,7 +1,9 @@
 import { apiFetch } from "../lib/apiFetch";
 import type {
   ActiveTripResponse,
+  CompletedEldLogsPageResponse,
   EldLogsResponse,
+  LatestCompletedEldLogsResponse,
   NearbyPoiResponse,
   StatusEventCreateRequest,
   StatusEventCreateResponse,
@@ -32,6 +34,38 @@ const completeTrip = (tripId: string, payload: TripCompleteRequest) =>
 const getEldLogs = (tripId: string) =>
   apiFetch.get<EldLogsResponse>(`/trips/${tripId}/eld-logs/`);
 
+const getLatestCompletedEldLogs = () =>
+  apiFetch.get<LatestCompletedEldLogsResponse>("/trips/completed/latest/eld-logs/");
+
+type CompletedEldLogsParams = {
+  cursor?: string | null;
+  startDate?: string;
+  endDate?: string;
+  limit?: number;
+};
+
+const getCompletedEldLogs = ({
+  cursor,
+  startDate,
+  endDate,
+  limit = 20,
+}: CompletedEldLogsParams = {}) => {
+  const params = new URLSearchParams();
+  params.set("limit", String(limit));
+  if (cursor) {
+    params.set("cursor", cursor);
+  }
+  if (startDate) {
+    params.set("start_date", startDate);
+  }
+  if (endDate) {
+    params.set("end_date", endDate);
+  }
+  return apiFetch.get<CompletedEldLogsPageResponse>(
+    `/trips/completed/eld-logs/?${params.toString()}`,
+  );
+};
+
 type NearbyPoiParams = {
   lat: number;
   lng: number;
@@ -54,6 +88,8 @@ const tripService = {
   addStatusEvent,
   completeTrip,
   getEldLogs,
+  getLatestCompletedEldLogs,
+  getCompletedEldLogs,
   getNearbyPois,
 };
 

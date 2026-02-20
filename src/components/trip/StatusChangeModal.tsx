@@ -76,7 +76,7 @@ function StatusChangeModal({
             ))}
           </TextField>
           <TextField
-            label="Effective time"
+            label="Change status time"
             type="datetime-local"
             value={value.effectiveAt}
             onChange={(event) => onChange("effectiveAt", event.target.value)}
