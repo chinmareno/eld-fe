@@ -1,4 +1,21 @@
-import { Alert, Button, Card, CardContent, MenuItem, Stack, TextField, Typography } from "@mui/material";
+import {
+  Alert,
+  Button,
+  Card,
+  CardContent,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogTitle,
+  List,
+  ListItemButton,
+  ListItemText,
+  Paper,
+  Stack,
+  TextField,
+  Typography,
+} from "@mui/material";
+import { useMemo, useState } from "react";
 import type { EldLogDay } from "../../types/trip";
 import EldLogGrid from "../EldLogGrid";
 
@@ -41,6 +58,33 @@ function EldLogsPanel({
   onClearFilter,
   onLoadMore,
 }: EldLogsPanelProps) {
+  const [isLogModalOpen, setIsLogModalOpen] = useState(false);
+
+  const selectedLog = useMemo(() => logs[selectedIndex] ?? null, [logs, selectedIndex]);
+
+  const openLogModal = (index: number) => {
+    onSelectIndex(index);
+    setIsLogModalOpen(true);
+  };
+
+  const closeLogModal = () => {
+    setIsLogModalOpen(false);
+  };
+
+  const downloadSelectedLog = () => {
+    if (!selectedLog) {
+      return;
+    }
+    const payload = JSON.stringify(selectedLog, null, 2);
+    const blob = new Blob([payload], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `eld-log-${selectedLog.date}.json`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+  };
+
   return (
     <Card>
       <CardContent>
@@ -88,19 +132,20 @@ function EldLogsPanel({
             </Typography>
           ) : (
             <Stack spacing={2}>
-              <TextField
-                select
-                label="Log day"
-                value={selectedIndex}
-                onChange={(event) => onSelectIndex(Number(event.target.value))}
-              >
-                {logs.map((log, index) => (
-                  <MenuItem key={`${log.date}-${index}`} value={index}>
-                    {logLabel(log)}
-                  </MenuItem>
-                ))}
-              </TextField>
-              <EldLogGrid events={gridEvents} />
+              <Typography variant="subtitle2">Available ELD days</Typography>
+              <Paper variant="outlined" sx={{ maxHeight: 280, overflowY: "auto" }}>
+                <List disablePadding>
+                  {logs.map((log, index) => (
+                    <ListItemButton
+                      key={`${log.date}-${index}`}
+                      selected={index === selectedIndex}
+                      onClick={() => openLogModal(index)}
+                    >
+                      <ListItemText primary={log.date} />
+                    </ListItemButton>
+                  ))}
+                </List>
+              </Paper>
               {hasMore ? (
                 <Button
                   type="button"
@@ -115,6 +160,27 @@ function EldLogsPanel({
           )}
         </Stack>
       </CardContent>
+
+      <Dialog open={isLogModalOpen} onClose={closeLogModal} maxWidth="md" fullWidth>
+        <DialogTitle>{selectedLog ? logLabel(selectedLog) : "ELD log"}</DialogTitle>
+        <DialogContent dividers>
+          {selectedLog ? (
+            <EldLogGrid events={gridEvents} />
+          ) : (
+            <Typography variant="body2" color="text.secondary">
+              No log selected.
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button type="button" onClick={closeLogModal}>
+            Close
+          </Button>
+          <Button type="button" variant="contained" onClick={downloadSelectedLog} disabled={!selectedLog}>
+            Download
+          </Button>
+        </DialogActions>
+      </Dialog>
     </Card>
   );
 }
