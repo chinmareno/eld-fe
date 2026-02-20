@@ -1,5 +1,6 @@
 import {
   Alert,
+  Box,
   Button,
   Card,
   CardContent,
@@ -15,9 +16,8 @@ import {
   TextField,
   Typography,
 } from "@mui/material";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import type { EldLogDay } from "../../types/trip";
-import EldLogGrid from "../EldLogGrid";
 
 export type EldLogsPanelProps = Readonly<{
   logs: EldLogDay[];
@@ -89,7 +89,7 @@ function EldLogsPanel({
     setIsLogModalOpen(false);
   };
 
-  const buildEldCanvas = () => {
+  const buildEldCanvas = useCallback(() => {
     if (!selectedLog) {
       return null;
     }
@@ -99,7 +99,7 @@ function EldLogsPanel({
     const rightTotalsWidth = 130;
     const chartLeft = 26;
     const chartTop = 102;
-    const rowHeight = 96;
+    const rowHeight = 82;
     const gridLeft = chartLeft + leftColumnWidth;
     const gridWidth = width - chartLeft - leftColumnWidth - rightTotalsWidth - 36;
     const gridHeight = rowHeight * STATUS_ROWS.length;
@@ -184,7 +184,7 @@ function EldLogsPanel({
     const drawBoundaryTicks = (boundaryY: number, isBottomBoundary: boolean) => {
       for (let quarter = 0; quarter <= quarterSegments; quarter += 1) {
         const x = gridLeft + (quarter / quarterSegments) * gridWidth;
-        const tickHeight = quarter % 4 === 0 ? 18 : quarter % 2 === 0 ? 12 : 8;
+        const tickHeight = quarter % 4 === 0 ? 26 : quarter % 2 === 0 ? 19 : 13;
         if (quarter % 4 === 0) {
           ctx.strokeStyle = "#111111";
           ctx.lineWidth = 1.8;
@@ -292,7 +292,6 @@ function EldLogsPanel({
       }
     }
 
-    const remarksRight = totalsRight;
     ctx.strokeStyle = "#111111";
     ctx.lineWidth = 1.6;
     ctx.strokeRect(chartLeft, remarksScaleTop, leftColumnWidth, remarksScaleHeight + remarksBodyHeight);
@@ -328,20 +327,16 @@ function EldLogsPanel({
     }
 
     ctx.fillStyle = "#111111";
-    ctx.font = "800 46px Arial";
-    ctx.fillText("REMARKS", chartLeft + 8, remarksBodyTop + 62);
-
-    ctx.strokeStyle = "#111111";
-    ctx.lineWidth = 1.2;
-    for (let y = remarksBodyTop + 30; y < remarksBodyTop + remarksBodyHeight; y += 30) {
-      ctx.beginPath();
-      ctx.moveTo(gridLeft, y);
-      ctx.lineTo(remarksRight, y);
-      ctx.stroke();
-    }
+    ctx.font = "800 34px Arial";
+    ctx.fillText("REMARKS", chartLeft + 8, remarksBodyTop + 92);
 
     return canvas;
-  };
+  }, [gridEvents, selectedLog]);
+
+  const selectedLogPreviewDataUrl =
+    selectedLog && isLogModalOpen
+      ? buildEldCanvas()?.toDataURL("image/png") ?? null
+      : null;
 
   const downloadSelectedLogAsWebp = () => {
     if (!selectedLog) {
@@ -447,8 +442,21 @@ function EldLogsPanel({
       <Dialog open={isLogModalOpen} onClose={closeLogModal} maxWidth="xl" fullWidth>
         <DialogTitle>{selectedLog ? logLabel(selectedLog) : "ELD log"}</DialogTitle>
         <DialogContent dividers>
-          {selectedLog ? (
-            <EldLogGrid events={gridEvents} />
+          {selectedLog && selectedLogPreviewDataUrl ? (
+            <Box sx={{ overflowX: "auto" }}>
+              <Box
+                component="img"
+                src={selectedLogPreviewDataUrl}
+                alt={`ELD log preview ${selectedLog.date}`}
+                sx={{
+                  display: "block",
+                  width: "100%",
+                  minWidth: 1100,
+                  height: "auto",
+                  bgcolor: "#ffffff",
+                }}
+              />
+            </Box>
           ) : (
             <Typography variant="body2" color="text.secondary">
               No log selected.

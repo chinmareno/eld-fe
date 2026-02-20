@@ -24,7 +24,6 @@ const RIGHT_TOTALS_WIDTH = 120;
 const GRID_MIN_WIDTH = 980;
 const REMARKS_SCALE_HEIGHT = 36;
 const REMARKS_BODY_HEIGHT = 156;
-const REMARKS_LINE_SPACING = 26;
 
 const STATUS_ROWS: ReadonlyArray<{
   label: string;
@@ -158,14 +157,6 @@ function EldLogGrid({ events }: EldLogGridProps) {
   );
 
   const totalChartHeight = ROW_HEIGHT * STATUS_ROWS.length;
-  const remarksLineOffsets = useMemo(
-    () =>
-      Array.from(
-        { length: Math.floor(REMARKS_BODY_HEIGHT / REMARKS_LINE_SPACING) },
-        (_, index) => (index + 1) * REMARKS_LINE_SPACING,
-      ).filter((offset) => offset < REMARKS_BODY_HEIGHT),
-    [],
-  );
   const gridTemplateColumns = `${LEFT_COLUMN_WIDTH}px minmax(${GRID_MIN_WIDTH}px, 1fr) ${RIGHT_TOTALS_WIDTH}px`;
   const gridMinWidth = LEFT_COLUMN_WIDTH + GRID_MIN_WIDTH + RIGHT_TOTALS_WIDTH;
 
@@ -552,51 +543,10 @@ function EldLogGrid({ events }: EldLogGridProps) {
                 bgcolor: "#ffffff",
                 position: "relative",
               }}
-            >
-              <Box
-                component="svg"
-                viewBox={`0 0 ${CHART_WIDTH_UNITS} ${REMARKS_BODY_HEIGHT}`}
-                preserveAspectRatio="none"
-                sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
-              >
-                {remarksLineOffsets.map((offset) => (
-                  <line
-                    key={`remarks-body-line-${offset}`}
-                    x1={0}
-                    y1={offset}
-                    x2={CHART_WIDTH_UNITS}
-                    y2={offset}
-                    stroke="#111111"
-                    strokeWidth={1}
-                  />
-                ))}
-              </Box>
-            </Box>
+            />
           </Box>
 
-          <Box sx={{ display: "grid", gridTemplateRows: `${REMARKS_SCALE_HEIGHT}px ${REMARKS_BODY_HEIGHT}px` }}>
-            <Box sx={{ borderBottom: "1px solid #111111" }} />
-            <Box sx={{ position: "relative", bgcolor: "#ffffff" }}>
-              <Box
-                component="svg"
-                viewBox={`0 0 100 ${REMARKS_BODY_HEIGHT}`}
-                preserveAspectRatio="none"
-                sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
-              >
-                {remarksLineOffsets.map((offset) => (
-                  <line
-                    key={`remarks-totals-line-${offset}`}
-                    x1={0}
-                    y1={offset}
-                    x2={100}
-                    y2={offset}
-                    stroke="#111111"
-                    strokeWidth={1}
-                  />
-                ))}
-              </Box>
-            </Box>
-          </Box>
+          <Box sx={{ bgcolor: "#ffffff" }} />
         </Box>
       </Box>
     </Box>
