@@ -1,5 +1,8 @@
 import { Box } from "@mui/material";
 import L from "leaflet";
+import markerIcon2x from "leaflet/dist/images/marker-icon-2x.png";
+import markerIcon from "leaflet/dist/images/marker-icon.png";
+import markerShadow from "leaflet/dist/images/marker-shadow.png";
 import { MapContainer, Marker, Polyline, Popup, TileLayer } from "react-leaflet";
 import type { TripStop } from "../../types/trip";
 
@@ -12,11 +15,14 @@ export type TripMapProps = Readonly<{
   stops: TripStopWithCoord[];
 }>;
 
-L.Icon.Default.mergeOptions({
-  iconRetinaUrl:
-    "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon-2x.png",
-  iconUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-icon.png",
-  shadowUrl: "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+const stopMarkerIcon = L.icon({
+  iconRetinaUrl: markerIcon2x,
+  iconUrl: markerIcon,
+  shadowUrl: markerShadow,
+  iconSize: [25, 41],
+  iconAnchor: [12, 41],
+  popupAnchor: [1, -34],
+  shadowSize: [41, 41],
 });
 
 function TripMap({ center, polyline, legs, stops }: TripMapProps) {
@@ -44,7 +50,7 @@ function TripMap({ center, polyline, legs, stops }: TripMapProps) {
             ? <Polyline positions={polyline} pathOptions={{ color: "#1976D2", weight: 5 }} />
             : null}
         {stops.map((stop, index) => (
-          <Marker key={`${stop.type}-${index}`} position={stop.coord}>
+          <Marker key={`${stop.type}-${index}`} position={stop.coord} icon={stopMarkerIcon}>
             <Popup>
               <strong>{stop.label}</strong>
               <br />ETA: {stop.eta_hours}h
