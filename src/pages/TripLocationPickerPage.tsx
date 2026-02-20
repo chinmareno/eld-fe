@@ -323,7 +323,7 @@ function TripLocationPickerPage({ tripDraft, onTripDraftChange }: TripLocationPi
 
         <Stack direction={{ xs: "column", sm: "row" }} spacing={2}>
           <Button variant="outlined" onClick={() => navigate("/dashboard")}>Back</Button>
-          <Button variant="contained" onClick={handleSave}>
+          <Button variant="contained" onClick={handleSave} disabled={isResolvingAddress}>
             Save location
           </Button>
         </Stack>
