@@ -4,12 +4,112 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
+  IconButton,
+  Popover,
   Stack,
   Typography,
 } from "@mui/material";
-import type { TripRouteResponse, TripSummary } from "../../types/trip";
+import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
+import { useState } from "react";
+import type { MouseEvent } from "react";
+import type { TripRouteResponse, TripStop, TripSummary } from "../../types/trip";
 import TripMap from "./TripMap";
 import type { TripStopWithCoord } from "./TripMap";
+
+const formatHour = (value: number) => {
+  const rounded = Math.round(value * 10) / 10;
+  return Number.isInteger(rounded) ? String(rounded) : rounded.toFixed(1);
+};
+
+const formatDriverStopInstruction = (stop: { type: "break" | "rest"; eta_hours: number }) => {
+  const hour = formatHour(stop.eta_hours);
+  if (stop.type === "break") {
+    return `Take a 30-min break before you pass ${hour} total driving hours.`;
+  }
+  return `Start a 10-hour off-duty reset after about ${hour} total driving hours.`;
+};
+
+const ETA_INFO_LINES = [
+  "ETA includes driving time plus extra planning buffer.",
+  "We add up to 30 minutes each for fueling, pickup, and drop-off.",
+  "This gives a safer over-estimate so your plan is less likely to be late.",
+];
+
+const HOS_INFO_LINES = [
+  "HOS stands for Hours of Service.",
+  "These rules are based on FMCSA (Federal Motor Carrier Safety Administration) requirements for property-carrying drivers.",
+  "They decide when breaks and off-duty reset are required.",
+];
+
+const getBreakInfoLines = (etaHours: number) => [
+  "You must take a 30-minute non-driving break before going past 8 driving hours.",
+  `This is shown because your estimated driving time is about ${formatHour(etaHours)} hours, which goes past 8 hours.`,
+];
+
+const getResetInfoLines = (etaHours: number) => [
+  "After reaching the allowed driving/on-duty window, take 10 straight hours off-duty before driving again.",
+  `This is shown because your estimated driving time is about ${formatHour(etaHours)} hours, which goes past 11 hours.`,
+];
+
+const stopMeetsEtaThreshold = (stop: TripStop, etaHours: number) => {
+  const minimumEta = stop.type === "break" ? 8 : 11;
+  return etaHours >= minimumEta && stop.eta_hours <= etaHours;
+};
+
+type InfoHintProps = Readonly<{
+  ariaLabel: string;
+  title: string;
+  lines: readonly string[];
+}>;
+
+function InfoHint({ ariaLabel, title, lines }: InfoHintProps) {
+  const [anchorEl, setAnchorEl] = useState<HTMLButtonElement | null>(null);
+  const isOpen = Boolean(anchorEl);
+
+  const handleClick = (event: MouseEvent<HTMLButtonElement>) => {
+    if (anchorEl) {
+      setAnchorEl(null);
+      return;
+    }
+    setAnchorEl(event.currentTarget);
+  };
+
+  const content = (
+    <Stack spacing={0.5}>
+      <Typography variant="caption" sx={{ color: "inherit", fontWeight: 600 }}>
+        {title}
+      </Typography>
+      {lines.map((line) => (
+        <Typography key={line} variant="caption" sx={{ color: "inherit" }}>
+          {line}
+        </Typography>
+      ))}
+    </Stack>
+  );
+
+  return (
+    <>
+      <IconButton size="small" onClick={handleClick} aria-label={ariaLabel}>
+        <InfoOutlinedIcon fontSize="small" />
+      </IconButton>
+      <Popover
+        open={isOpen}
+        anchorEl={anchorEl}
+        onClose={() => setAnchorEl(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+        disableRestoreFocus
+        slotProps={{
+          paper: {
+            sx: { p: 1.5, maxWidth: 360 },
+          },
+        }}
+      >
+        {content}
+      </Popover>
+    </>
+  );
+}
 
 export type TripSummaryModalProps = Readonly<{
   open: boolean;
@@ -32,6 +132,15 @@ function TripSummaryModal({
   onClose,
   onConfirm,
 }: TripSummaryModalProps) {
+  const etaHours = Number(route?.eta_hours ?? Number.NaN);
+  const hasEtaHours = Number.isFinite(etaHours) && etaHours > 0;
+  const visibleStops = hasEtaHours
+    ? (route?.stops ?? []).filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
+    : [];
+  const visibleStopsWithCoords = hasEtaHours
+    ? stopsWithCoords.filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
+    : [];
+
   let legs: [number, number][][] = [];
   if (trip && polylineCoords.length > 1) {
     const pickupLat = Number(trip.pickup_location_lat);
@@ -64,28 +173,64 @@ function TripSummaryModal({
               <Typography variant="body1">
                 {trip.current_location_name} | {trip.pickup_location_name} | {trip.dropoff_location_name}
               </Typography>
-              <Typography variant="body2" color="text.secondary">
-                Estimated distance: {route?.distance_miles ?? "--"} miles | ETA: {route?.eta_hours ?? "--"} hours
-              </Typography>
+              <Stack
+                direction={{ xs: "column", sm: "row" }}
+                spacing={{ xs: 0.5, sm: 2 }}
+                alignItems={{ xs: "flex-start", sm: "center" }}
+              >
+                <Typography variant="body2" color="text.secondary">
+                  Estimated distance: {route?.distance_miles ?? "--"} miles
+                </Typography>
+                <Stack direction="row" spacing={0.5} alignItems="center">
+                  <Typography variant="body2" color="text.secondary">
+                    ETA: {route?.eta_hours ?? "--"} hours
+                  </Typography>
+                  <InfoHint
+                    ariaLabel="How ETA is calculated"
+                    title="ETA Calculation"
+                    lines={ETA_INFO_LINES}
+                  />
+                </Stack>
+              </Stack>
             </Stack>
           ) : null}
 
-          {route?.stops && route.stops.length ? (
-            <Stack spacing={1}>
-              <Typography variant="subtitle1">Required rest windows</Typography>
-              {route.stops.map((stop, index) => (
-                <Typography key={`${stop.type}-${index}`} variant="body2" color="text.secondary">
-                  {stop.label} around hour {stop.eta_hours} (duration {stop.duration_hours}h)
-                </Typography>
-              ))}
+          <Stack spacing={1}>
+            <Stack direction="row" alignItems="center" spacing={0.5}>
+              <Typography variant="subtitle1">HOS break plan</Typography>
+              <InfoHint ariaLabel="What HOS means" title="HOS Meaning" lines={HOS_INFO_LINES} />
             </Stack>
-          ) : (
-            <Typography variant="body2" color="text.secondary">
-              No mandatory rest stops predicted for this trip duration.
-            </Typography>
-          )}
+            {visibleStops.length ? (
+              visibleStops.map((stop, index) => (
+                <Stack
+                  key={`${stop.type}-${index}`}
+                  direction="row"
+                  alignItems="center"
+                  spacing={0.5}
+                  flexWrap="wrap"
+                >
+                  <Typography variant="body2" color="text.secondary">
+                    {formatDriverStopInstruction(stop)}
+                  </Typography>
+                  <InfoHint
+                    ariaLabel={
+                      stop.type === "break"
+                        ? "30-minute break compliance info"
+                        : "10-hour off-duty reset compliance info"
+                    }
+                    title={stop.type === "break" ? "30-Minute Break Rule" : "10-Hour Off-Duty Rule"}
+                    lines={stop.type === "break" ? getBreakInfoLines(etaHours) : getResetInfoLines(etaHours)}
+                  />
+                </Stack>
+              ))
+            ) : (
+              <Typography variant="body2" color="text.secondary">
+                No required HOS break or reset for this planned drive time.
+              </Typography>
+            )}
+          </Stack>
 
-          <TripMap center={mapCenter} polyline={polylineCoords} legs={legs} stops={stopsWithCoords} />
+          <TripMap center={mapCenter} polyline={polylineCoords} legs={legs} stops={visibleStopsWithCoords} />
         </Stack>
       </DialogContent>
       <DialogActions>
