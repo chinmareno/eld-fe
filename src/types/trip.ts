@@ -53,6 +53,10 @@ export type TripCreateResponse = {
   trip: TripSummary;
 };
 
+export type ActiveTripResponse = {
+  trip: TripSummary | null;
+};
+
 export type TripRouteResponse = {
   distance_miles: string | null;
   eta_hours: string | null;

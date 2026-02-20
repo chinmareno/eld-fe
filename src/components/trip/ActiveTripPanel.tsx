@@ -42,11 +42,11 @@ function ActiveTripPanel({
           <Stack spacing={1}>
             <Typography variant="h6">Active trip</Typography>
             <Typography variant="body2" color="text.secondary">
-              Current status: {statusLabel(trip.current_status)}
+              Current status: <strong>{statusLabel(trip.current_status)}</strong>
             </Typography>
             {statusStartedAt ? (
               <Typography variant="caption" color="text.secondary">
-                Started at {statusStartedAt}
+                Started at <strong>{statusStartedAt.replace("T", " ")}</strong>
               </Typography>
             ) : null}
           </Stack>

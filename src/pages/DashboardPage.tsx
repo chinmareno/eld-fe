@@ -82,6 +82,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   const [warnings, setWarnings] = useState<string[]>([]);
   const [nearbyPois, setNearbyPois] = useState<NearbyPoi[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isTripLoading, setIsTripLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState("");
   const [summaryOpen, setSummaryOpen] = useState(false);
   const [statusModalOpen, setStatusModalOpen] = useState(false);
@@ -138,6 +139,66 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
 
   const selectedLogDay = logs[selectedLogIndex] ?? null;
   const gridEvents = buildGridEvents(selectedLogDay, driverTimeZone);
+
+  useEffect(() => {
+    let isMounted = true;
+
+    const loadActiveTrip = async () => {
+      setIsTripLoading(true);
+      try {
+        const activeTripResponse = await tripService.getActiveTrip();
+        if (!isMounted) {
+          return;
+        }
+
+        const activeTrip = activeTripResponse.trip;
+        setTrip(activeTrip);
+        setSummaryOpen(false);
+        setRoute(null);
+        setWarnings([]);
+        setErrorMessage("");
+
+        if (!activeTrip) {
+          setLogs([]);
+          setSelectedLogIndex(0);
+          return;
+        }
+
+        try {
+          const logsResponse = await tripService.getEldLogs(activeTrip.id);
+          if (isMounted) {
+            setLogs(logsResponse.logs);
+            setSelectedLogIndex(0);
+          }
+        } catch (error) {
+          if (isMounted) {
+            setLogs([]);
+            setSelectedLogIndex(0);
+            console.error(error);
+          }
+        }
+      } catch (error) {
+        if (!isMounted) {
+          return;
+        }
+        setTrip(null);
+        setRoute(null);
+        setLogs([]);
+        setSelectedLogIndex(0);
+        setErrorMessage(getTripErrorMessage(error));
+      } finally {
+        if (isMounted) {
+          setIsTripLoading(false);
+        }
+      }
+    };
+
+    void loadActiveTrip();
+
+    return () => {
+      isMounted = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (!summaryOpen || stopsWithCoords.length === 0) {
@@ -246,6 +307,8 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
   const handleConfirmTrip = async () => {
     if (!trip) return;
     setSummaryOpen(false);
+    setWarnings([]);
+    setErrorMessage("");
     const logsResponse = await tripService.getEldLogs(trip.id);
     setLogs(logsResponse.logs);
     setSelectedLogIndex(0);
@@ -288,14 +351,18 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
     setIsSubmitting(true);
     setErrorMessage("");
     try {
-      const response = await tripService.completeTrip(trip.id, {
+      const tripId = trip.id;
+      await tripService.completeTrip(tripId, {
         effective_at: toIsoFromZonedInput(completeTime, driverTimeZone),
       });
-      setTrip(response.trip);
-      setWarnings(response.warnings ?? []);
-      const logsResponse = await tripService.getEldLogs(trip.id);
+      const logsResponse = await tripService.getEldLogs(tripId);
       setLogs(logsResponse.logs);
       setSelectedLogIndex(0);
+      setTrip(null);
+      setRoute(null);
+      setWarnings([]);
+      setNearbyPois([]);
+      setSummaryOpen(false);
     } catch (error) {
       setErrorMessage(getTripErrorMessage(error));
     } finally {
@@ -334,7 +401,28 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
         </Card>
 
         {activeView === "trip" ? (
-          <>
+          isTripLoading ? (
+            <Card>
+              <CardContent>
+                <Typography variant="body2" color="text.secondary">
+                  Loading trip...
+                </Typography>
+              </CardContent>
+            </Card>
+          ) : trip ? (
+            <ActiveTripPanel
+              trip={trip}
+              errorMessage={errorMessage}
+              warnings={warnings}
+              statusLabel={formatStatusLabel}
+              statusStartedAt={statusStartedAt}
+              onChangeStatus={handleOpenStatusModal}
+              completeTime={completeTime}
+              onCompleteTimeChange={setCompleteTime}
+              onCompleteTrip={handleCompleteTrip}
+              isSubmitting={isSubmitting}
+            />
+          ) : (
             <TripSetupForm
               value={{
                 cycleUsedHours: tripDraft.cycleUsedHours,
@@ -354,22 +442,7 @@ function DashboardPage({ user, tripDraft, onTripDraftChange }: DashboardPageProp
               onSelectPickup={() => goToLocation("pickup")}
               onSelectDropoff={() => goToLocation("dropoff")}
             />
-
-            {trip ? (
-              <ActiveTripPanel
-                trip={trip}
-                errorMessage={errorMessage}
-                warnings={warnings}
-                statusLabel={formatStatusLabel}
-                statusStartedAt={statusStartedAt}
-                onChangeStatus={handleOpenStatusModal}
-                completeTime={completeTime}
-                onCompleteTimeChange={setCompleteTime}
-                onCompleteTrip={handleCompleteTrip}
-                isSubmitting={isSubmitting}
-              />
-            ) : null}
-          </>
+          )
         ) : (
           <EldLogsPanel
             logs={logs}

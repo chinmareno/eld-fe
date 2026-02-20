@@ -1,5 +1,6 @@
 import { apiFetch } from "../lib/apiFetch";
 import type {
+  ActiveTripResponse,
   EldLogsResponse,
   NearbyPoiResponse,
   StatusEventCreateRequest,
@@ -13,6 +14,8 @@ import type {
 
 const createTrip = (payload: TripCreateRequest) =>
   apiFetch.post<TripCreateResponse>("/trips/", payload);
+
+const getActiveTrip = () => apiFetch.get<ActiveTripResponse>("/trips/active/");
 
 const getRoute = (tripId: string) =>
   apiFetch.get<TripRouteResponse>(`/trips/${tripId}/route/`);
@@ -46,6 +49,7 @@ const getNearbyPois = ({ lat, lng, radiusKm = 15, limit = 3, signal }: NearbyPoi
 
 const tripService = {
   createTrip,
+  getActiveTrip,
   getRoute,
   addStatusEvent,
   completeTrip,
