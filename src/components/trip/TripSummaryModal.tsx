@@ -32,19 +32,27 @@ function TripSummaryModal({
   onClose,
   onConfirm,
 }: TripSummaryModalProps) {
-  const parseCoord = (value: string) => Number(value);
-  const legs: [number, number][][] = trip
-    ? [
-        [
-          [parseCoord(trip.current_location_lat), parseCoord(trip.current_location_lng)] as [number, number],
-          [parseCoord(trip.pickup_location_lat), parseCoord(trip.pickup_location_lng)] as [number, number],
-        ],
-        [
-          [parseCoord(trip.pickup_location_lat), parseCoord(trip.pickup_location_lng)] as [number, number],
-          [parseCoord(trip.dropoff_location_lat), parseCoord(trip.dropoff_location_lng)] as [number, number],
-        ],
-      ].filter((leg) => leg.every((coord) => Number.isFinite(coord[0]) && Number.isFinite(coord[1])))
-    : [];
+  let legs: [number, number][][] = [];
+  if (trip && polylineCoords.length > 1) {
+    const pickupLat = Number(trip.pickup_location_lat);
+    const pickupLng = Number(trip.pickup_location_lng);
+    if (Number.isFinite(pickupLat) && Number.isFinite(pickupLng)) {
+      let pickupIndex = 0;
+      let nearestDistance = Number.POSITIVE_INFINITY;
+      for (let index = 0; index < polylineCoords.length; index += 1) {
+        const point = polylineCoords[index];
+        const distance = (point[0] - pickupLat) ** 2 + (point[1] - pickupLng) ** 2;
+        if (distance < nearestDistance) {
+          nearestDistance = distance;
+          pickupIndex = index;
+        }
+      }
+
+      const currentToPickup = polylineCoords.slice(0, pickupIndex + 1);
+      const pickupToDropoff = polylineCoords.slice(pickupIndex);
+      legs = [currentToPickup, pickupToDropoff].filter((leg) => leg.length > 1);
+    }
+  }
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>

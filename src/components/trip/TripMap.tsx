@@ -20,6 +20,8 @@ L.Icon.Default.mergeOptions({
 });
 
 function TripMap({ center, polyline, legs, stops }: TripMapProps) {
+  const hasLegs = legs.length > 0;
+
   return (
     <Box sx={{ height: 360, borderRadius: 2, overflow: "hidden" }}>
       <MapContainer center={center} zoom={6} style={{ height: "100%", width: "100%" }}>
@@ -27,17 +29,20 @@ function TripMap({ center, polyline, legs, stops }: TripMapProps) {
           url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           attribution="&copy; OpenStreetMap contributors"
         />
-        {polyline.length ? <Polyline positions={polyline} pathOptions={{ color: "#90CAF9", weight: 3 }} /> : null}
-        {legs.map((leg, index) => (
-          <Polyline
-            key={`leg-${index}`}
-            positions={leg}
-            pathOptions={{
-              color: index === 0 ? "#1976D2" : "#2E7D32",
-              weight: 5,
-            }}
-          />
-        ))}
+        {hasLegs
+          ? legs.map((leg, index) => (
+              <Polyline
+                key={`leg-${index}`}
+                positions={leg}
+                pathOptions={{
+                  color: index === 0 ? "#1976D2" : "#2E7D32",
+                  weight: 5,
+                }}
+              />
+            ))
+          : polyline.length
+            ? <Polyline positions={polyline} pathOptions={{ color: "#1976D2", weight: 5 }} />
+            : null}
         {stops.map((stop, index) => (
           <Marker key={`${stop.type}-${index}`} position={stop.coord}>
             <Popup>
