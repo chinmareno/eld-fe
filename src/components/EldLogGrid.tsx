@@ -15,12 +15,16 @@ type EldLogGridProps = Readonly<{
 const HOUR_COUNT = 24;
 const QUARTER_COUNT = HOUR_COUNT * 4;
 const ROW_HEIGHT = 62;
-const AXIS_HEIGHT = 52;
+const AXIS_HEIGHT = 58;
 const SEGMENT_STROKE = 6;
 const CONTIGUOUS_TOLERANCE_HOURS = 0.05;
 const CHART_WIDTH_UNITS = HOUR_COUNT * 100;
-const REMARKS_SCALE_HEIGHT = 34;
-const REMARKS_BODY_HEIGHT = 104;
+const LEFT_COLUMN_WIDTH = 210;
+const RIGHT_TOTALS_WIDTH = 120;
+const GRID_MIN_WIDTH = 980;
+const REMARKS_SCALE_HEIGHT = 36;
+const REMARKS_BODY_HEIGHT = 156;
+const REMARKS_LINE_SPACING = 26;
 
 const STATUS_ROWS: ReadonlyArray<{
   label: string;
@@ -154,6 +158,16 @@ function EldLogGrid({ events }: EldLogGridProps) {
   );
 
   const totalChartHeight = ROW_HEIGHT * STATUS_ROWS.length;
+  const remarksLineOffsets = useMemo(
+    () =>
+      Array.from(
+        { length: Math.floor(REMARKS_BODY_HEIGHT / REMARKS_LINE_SPACING) },
+        (_, index) => (index + 1) * REMARKS_LINE_SPACING,
+      ).filter((offset) => offset < REMARKS_BODY_HEIGHT),
+    [],
+  );
+  const gridTemplateColumns = `${LEFT_COLUMN_WIDTH}px minmax(${GRID_MIN_WIDTH}px, 1fr) ${RIGHT_TOTALS_WIDTH}px`;
+  const gridMinWidth = LEFT_COLUMN_WIDTH + GRID_MIN_WIDTH + RIGHT_TOTALS_WIDTH;
 
   const hourToX = (hour: number) => (hour / HOUR_COUNT) * CHART_WIDTH_UNITS;
   const rowCenterY = (row: number) => row * ROW_HEIGHT + ROW_HEIGHT / 2;
@@ -162,7 +176,7 @@ function EldLogGrid({ events }: EldLogGridProps) {
     <Box sx={{ overflowX: "auto" }}>
       <Box
         sx={{
-          minWidth: 1040,
+          minWidth: gridMinWidth,
           border: "2px solid #111111",
           borderRadius: 1,
           overflow: "hidden",
@@ -172,7 +186,7 @@ function EldLogGrid({ events }: EldLogGridProps) {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: "210px minmax(740px, 1fr) 120px",
+            gridTemplateColumns,
             gridTemplateRows: `${AXIS_HEIGHT}px repeat(${STATUS_ROWS.length}, ${ROW_HEIGHT}px)`,
           }}
         >
@@ -211,8 +225,9 @@ function EldLogGrid({ events }: EldLogGridProps) {
               sx={{
                 position: "absolute",
                 left: 6,
-                top: 2,
-                fontWeight: 700,
+                top: 4,
+                fontSize: "0.58rem",
+                fontWeight: 600,
                 color: "#111111",
                 bgcolor: "#ffffff",
                 px: 0.3,
@@ -226,8 +241,9 @@ function EldLogGrid({ events }: EldLogGridProps) {
                 position: "absolute",
                 left: "50%",
                 transform: "translateX(-50%)",
-                top: 2,
-                fontWeight: 700,
+                top: 4,
+                fontSize: "0.58rem",
+                fontWeight: 600,
                 color: "#111111",
                 bgcolor: "#ffffff",
                 px: 0.3,
@@ -248,9 +264,9 @@ function EldLogGrid({ events }: EldLogGridProps) {
                   sx={{
                     position: "absolute",
                     left: `${(hour / HOUR_COUNT) * 100}%`,
-                    top: 20,
+                    top: 24,
                     transform: "translateX(-50%)",
-                    fontSize: "0.67rem",
+                    fontSize: "0.63rem",
                     fontWeight: 700,
                     color: "#111111",
                     bgcolor: "#ffffff",
@@ -434,7 +450,7 @@ function EldLogGrid({ events }: EldLogGridProps) {
         <Box
           sx={{
             display: "grid",
-            gridTemplateColumns: "210px minmax(740px, 1fr) 120px",
+            gridTemplateColumns,
             borderTop: "1px solid #111111",
             bgcolor: "#ffffff",
           }}
@@ -442,22 +458,23 @@ function EldLogGrid({ events }: EldLogGridProps) {
           <Box
             sx={{
               borderRight: "1px solid #111111",
-              px: 1,
-              py: 1,
-              display: "flex",
-              alignItems: "flex-start",
+              display: "grid",
+              gridTemplateRows: `${REMARKS_SCALE_HEIGHT}px ${REMARKS_BODY_HEIGHT}px`,
             }}
           >
-            <Typography
-              variant="h6"
-              sx={{
-                fontWeight: 800,
-                letterSpacing: "0.03em",
-                color: "#111111",
-              }}
-            >
-              REMARKS
-            </Typography>
+            <Box sx={{ borderBottom: "1px solid #111111" }} />
+            <Box sx={{ px: 1, pt: 0.6 }}>
+              <Typography
+                variant="h6"
+                sx={{
+                  fontWeight: 800,
+                  letterSpacing: "0.03em",
+                  color: "#111111",
+                }}
+              >
+                REMARKS
+              </Typography>
+            </Box>
           </Box>
 
           <Box sx={{ borderRight: "1px solid #111111" }}>
@@ -493,7 +510,8 @@ function EldLogGrid({ events }: EldLogGridProps) {
                   position: "absolute",
                   left: 6,
                   top: 0,
-                  fontWeight: 700,
+                  fontSize: "0.58rem",
+                  fontWeight: 600,
                   color: "#111111",
                   bgcolor: "#ffffff",
                   px: 0.2,
@@ -515,7 +533,7 @@ function EldLogGrid({ events }: EldLogGridProps) {
                       left: `${(hour / HOUR_COUNT) * 100}%`,
                       top: 0,
                       transform: "translateX(-50%)",
-                      fontSize: "0.65rem",
+                      fontSize: "0.6rem",
                       fontWeight: 700,
                       color: "#111111",
                       bgcolor: "#ffffff",
@@ -532,13 +550,53 @@ function EldLogGrid({ events }: EldLogGridProps) {
               sx={{
                 height: REMARKS_BODY_HEIGHT,
                 bgcolor: "#ffffff",
-                backgroundImage:
-                  "repeating-linear-gradient(to bottom, transparent 0, transparent 25px, #111111 25px, #111111 26px)",
+                position: "relative",
               }}
-            />
+            >
+              <Box
+                component="svg"
+                viewBox={`0 0 ${CHART_WIDTH_UNITS} ${REMARKS_BODY_HEIGHT}`}
+                preserveAspectRatio="none"
+                sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+              >
+                {remarksLineOffsets.map((offset) => (
+                  <line
+                    key={`remarks-body-line-${offset}`}
+                    x1={0}
+                    y1={offset}
+                    x2={CHART_WIDTH_UNITS}
+                    y2={offset}
+                    stroke="#111111"
+                    strokeWidth={1}
+                  />
+                ))}
+              </Box>
+            </Box>
           </Box>
 
-          <Box />
+          <Box sx={{ display: "grid", gridTemplateRows: `${REMARKS_SCALE_HEIGHT}px ${REMARKS_BODY_HEIGHT}px` }}>
+            <Box sx={{ borderBottom: "1px solid #111111" }} />
+            <Box sx={{ position: "relative", bgcolor: "#ffffff" }}>
+              <Box
+                component="svg"
+                viewBox={`0 0 100 ${REMARKS_BODY_HEIGHT}`}
+                preserveAspectRatio="none"
+                sx={{ position: "absolute", inset: 0, width: "100%", height: "100%" }}
+              >
+                {remarksLineOffsets.map((offset) => (
+                  <line
+                    key={`remarks-totals-line-${offset}`}
+                    x1={0}
+                    y1={offset}
+                    x2={100}
+                    y2={offset}
+                    stroke="#111111"
+                    strokeWidth={1}
+                  />
+                ))}
+              </Box>
+            </Box>
+          </Box>
         </Box>
       </Box>
     </Box>

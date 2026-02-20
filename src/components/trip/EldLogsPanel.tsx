@@ -227,12 +227,12 @@ function EldLogsPanel({
     ctx.fillStyle = "#111111";
     ctx.font = "700 30px Arial";
     ctx.fillText(`ELD Log ${selectedLog.date}`, chartLeft, 48);
-    ctx.font = "600 15px Arial";
+    ctx.font = "600 12px Arial";
     ctx.fillText("Midnight", gridLeft + 4, gridTop - 14);
-    ctx.fillText("Noon", gridLeft + gridWidth / 2 - 18, gridTop - 14);
+    ctx.fillText("noon", gridLeft + gridWidth / 2 - 14, gridTop - 14);
     ctx.fillText("Hours", totalsLeft + 28, gridTop - 14);
 
-    ctx.font = "700 13px Arial";
+    ctx.font = "700 11px Arial";
     for (let hour = 1; hour < 24; hour += 1) {
       const x = gridLeft + (hour / 24) * gridWidth;
       ctx.fillStyle = "#111111";
@@ -320,7 +320,7 @@ function EldLogsPanel({
     }
 
     ctx.fillStyle = "#111111";
-    ctx.font = "700 13px Arial";
+    ctx.font = "700 11px Arial";
     ctx.fillText("Midnight", gridLeft + 4, remarksScaleTop - 6);
     for (let hour = 1; hour < 24; hour += 1) {
       const x = gridLeft + (hour / 24) * gridWidth;
@@ -444,7 +444,7 @@ function EldLogsPanel({
         </Stack>
       </CardContent>
 
-      <Dialog open={isLogModalOpen} onClose={closeLogModal} maxWidth="md" fullWidth>
+      <Dialog open={isLogModalOpen} onClose={closeLogModal} maxWidth="xl" fullWidth>
         <DialogTitle>{selectedLog ? logLabel(selectedLog) : "ELD log"}</DialogTitle>
         <DialogContent dividers>
           {selectedLog ? (
