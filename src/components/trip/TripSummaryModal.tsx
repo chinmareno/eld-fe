@@ -56,6 +56,8 @@ const stopMeetsEtaThreshold = (stop: TripStop, etaHours: number) => {
   return etaHours >= minimumEta && stop.eta_hours <= etaHours;
 };
 
+const CYCLE_LIMIT_HOURS = 70;
+
 const parseCoordinate = (latValue: string, lngValue: string): [number, number] | null => {
   const lat = Number(latValue);
   const lng = Number(lngValue);
@@ -145,6 +147,11 @@ function TripSummaryModal({
 }: TripSummaryModalProps) {
   const etaHours = Number(route?.eta_hours ?? Number.NaN);
   const hasEtaHours = Number.isFinite(etaHours) && etaHours > 0;
+  const cycleUsedHours = Number(trip?.cycle_used_hours ?? Number.NaN);
+  const projectedCycleHours =
+    Number.isFinite(cycleUsedHours) && hasEtaHours ? cycleUsedHours + etaHours : null;
+  const exceedsCycleLimit =
+    projectedCycleHours !== null && Number.isFinite(projectedCycleHours) && projectedCycleHours > CYCLE_LIMIT_HOURS;
   const visibleStops = hasEtaHours
     ? (route?.stops ?? []).filter((stop) => stopMeetsEtaThreshold(stop, etaHours))
     : [];
@@ -244,6 +251,24 @@ function TripSummaryModal({
                   />
                 </Stack>
               </Stack>
+              {exceedsCycleLimit ? (
+                <Stack direction="row" spacing={0.5} alignItems="center" flexWrap="wrap">
+                  <Typography variant="body2" sx={{ color: "warning.main", fontWeight: 600 }}>
+                    Warning: This trip may push your cycle to about {formatHour(projectedCycleHours ?? 0)}
+                    hours, over the 70-hour / 8-day limit.
+                  </Typography>
+                  <InfoHint
+                    ariaLabel="70-hour cycle warning details"
+                    title="Projected 70-Hour Limit Warning"
+                    lines={[
+                      `Current cycle used: ${formatHour(cycleUsedHours)} hours.`,
+                      `Planned ETA added: ${formatHour(etaHours)} hours.`,
+                      `Projected total: ${formatHour(projectedCycleHours ?? 0)} hours (limit: ${CYCLE_LIMIT_HOURS}).`,
+                      "Plan a reset or schedule changes so you stay compliant.",
+                    ]}
+                  />
+                </Stack>
+              ) : null}
             </Stack>
           ) : null}
 
