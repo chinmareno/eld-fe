@@ -1,10 +1,23 @@
 import { apiFetch } from "../lib/apiFetch";
+import { clearAuthTokens, setAuthTokens } from "../lib/authStorage";
 import type { LoginResponse, MeResponse } from "../types/auth";
 
-const login = (username: string, password: string) =>
-  apiFetch.post<LoginResponse>("/auth/login/", { username, password });
+const login = async (username: string, password: string) => {
+  clearAuthTokens();
+  const data = await apiFetch.post<LoginResponse>("/auth/login/", { username, password });
+  if (data.access && data.refresh) {
+    setAuthTokens(data.access, data.refresh);
+  }
+  return data;
+};
 
-const logout = () => apiFetch.post<{ detail?: string }>("/auth/logout/");
+const logout = async () => {
+  try {
+    await apiFetch.post<{ detail?: string }>("/auth/logout/");
+  } finally {
+    clearAuthTokens();
+  }
+};
 const me = () => apiFetch.get<MeResponse>("/auth/me/");
 
 const authService = {

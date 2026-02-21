@@ -9,6 +9,8 @@ export type User = {
 export type LoginResponse = {
   detail?: string;
   user?: User;
+  access?: string;
+  refresh?: string;
 };
 
 export type MeResponse = {
